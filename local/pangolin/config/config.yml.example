@@ -1,0 +1,31 @@
+# Local Pangolin config (simulation only — not for production).
+# server.secret is filled by ./local/up.sh on first run.
+
+gerbil:
+  start_port: 51820
+  base_endpoint: "pangolin.exebox.local"
+
+app:
+  dashboard_url: "https://pangolin.exebox.local"
+  log_level: "info"
+  telemetry:
+    anonymous_usage: false
+
+domains:
+  domain1:
+    base_domain: "exebox.local"
+
+server:
+  secret: "REPLACE_ME_LOCAL_SECRET"
+  cors:
+    origins: ["https://pangolin.exebox.local"]
+    methods: ["GET", "POST", "PUT", "DELETE", "PATCH"]
+    allowed_headers: ["X-CSRF-Token", "Content-Type"]
+    credentials: false
+
+flags:
+  require_email_verification: false
+  disable_signup_without_invite: false
+  disable_user_create_org: false
+  allow_raw_resources: true
+  enable_integration_api: true

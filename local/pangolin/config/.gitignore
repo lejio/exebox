@@ -1,0 +1,7 @@
+# Generated / runtime — do not commit
+config.yml
+key
+letsencrypt/
+*.db
+*.sqlite
+*.sqlite3

@@ -1,0 +1,103 @@
+# Copy to terraform.tfvars and fill in real values (gitignored).
+#
+# Recommended OSS day-0 path:
+#   1. List your hub (and optional seed workers) under static_hosts
+#   2. bootstrap / deploy → Pangolin + dashboard
+#   3. Add more workers from app.<domain> (Add Server) — fleet-owned, not TF
+#
+# Contabo / OCI modules below are optional infra-as-code adapters — leave
+# enable_* = false unless you want Terraform to create those VMs.
+
+ssh_public_key = "ssh-ed25519 AAAA... your-key"
+admin_user     = "exebox"
+
+enable_oci_a       = false
+enable_oci_b       = false
+enable_contabo     = false
+enable_ionos_cloud = false # set true only for IONOS Cloud Compute API lookups
+
+# --- Day-0 inventory (required for a working hub) ---
+# Classic VPS / any SSH-able host: put IPs here. Terraform does not create them.
+static_hosts = [
+  {
+    name = "exebox-hub"
+    ip   = "1.2.3.4"
+    role = "hub"
+    arch = "amd64"
+  },
+  # Optional seed worker (or add workers later via the dashboard):
+  # {
+  #   name = "exebox-worker-1"
+  #   ip   = "1.2.3.5"
+  #   role = "worker"
+  #   arch = "amd64"
+  # },
+]
+
+# --- Optional: OCI workers (set enable_oci_a / enable_oci_b = true) ---
+# Place API keys under secrets/ (gitignored). Two tenancies supported via aliases.
+oci_a = {
+  tenancy_ocid     = "ocid1.tenancy.oc1..aaaa..."
+  user_ocid        = "ocid1.user.oc1..aaaa..."
+  fingerprint      = "aa:bb:cc:dd:ee:ff:00:11:22:33:44:55:66:77:88:99"
+  private_key_path = "./secrets/oci_a.pem"
+  region           = "us-ashburn-1"
+  # compartment_ocid = null  # defaults to tenancy (root)
+  # availability_domain = null  # first AD
+}
+
+oci_b = {
+  tenancy_ocid     = "ocid1.tenancy.oc1..bbbb..."
+  user_ocid        = "ocid1.user.oc1..bbbb..."
+  fingerprint      = "aa:bb:cc:dd:ee:ff:00:11:22:33:44:55:66:77:88:99"
+  private_key_path = "./secrets/oci_b.pem"
+  region           = "us-ashburn-1"
+}
+
+oci_instance = {
+  ocpus          = 2
+  memory_gb      = 12
+  boot_gb        = 50
+  display_name_a = "exebox-oci-a"
+  display_name_b = "exebox-oci-b"
+}
+
+# --- Optional: Contabo VDS worker (set enable_contabo = true) ---
+contabo = {
+  oauth2_client_id     = ""
+  oauth2_client_secret = ""
+  oauth2_user          = "you@example.com"
+  oauth2_pass          = ""
+}
+
+# Confirm product id in Contabo panel/API (V8 = VDS S example).
+contabo_instance = {
+  display_name = "exebox-contabo"
+  product_id   = "V8"
+  region       = "EU"
+  period       = 1
+  # image_id   = null  # default Ubuntu; set via `cntb get images` if needed
+}
+
+# Optional: if TF cannot read Contabo IP into inventory, set it here after provision
+# contabo_public_ip = "x.x.x.x"
+
+# --- Optional: Ionos Cloud API lookup (set enable_ionos_cloud = true) ---
+# Prefer static_hosts for classic VPS. Cloud path only looks up existing servers.
+ionos = {
+  token = ""
+}
+
+ionos_hub = {
+  datacenter_id = ""
+  server_id     = ""
+  name          = "exebox-hub"
+  # public_ip   = ""  # inventory override when enable_ionos_cloud=true
+}
+
+ionos_tiny = {
+  datacenter_id = ""
+  server_id     = ""
+  name          = "exebox-utility"
+  # public_ip   = ""
+}

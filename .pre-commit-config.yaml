@@ -1,0 +1,61 @@
+# Install: pipx install pre-commit && pre-commit install --hook-types pre-commit --hook-types pre-push
+# Run all:   pre-commit run --all-files
+# Push only: pre-commit run --all-files --hook-stage pre-push
+default_install_hook_types: [pre-commit, pre-push]
+default_stages: [pre-commit]
+fail_fast: false
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: trailing-whitespace
+        exclude: '\.md$'
+      - id: end-of-file-fixer
+      - id: check-merge-conflict
+      - id: check-added-large-files
+        args: [--maxkb=500]
+      - id: check-yaml
+        args: [--allow-multiple-documents]
+        exclude: |
+          (?x)^(
+            infra/terraform/cloud-init/.*\.tftpl|
+            infra/ansible/roles/.*/templates/.*
+          )$
+      - id: check-symlinks
+      - id: detect-private-key
+      - id: mixed-line-ending
+        args: [--fix=lf]
+
+  - repo: local
+    hooks:
+      - id: forbid-secrets
+        name: forbid secret / generated paths
+        entry: scripts/git-hooks/forbid-secrets.sh
+        language: script
+        pass_filenames: true
+        stages: [pre-commit, pre-push]
+
+      - id: terraform-fmt
+        name: terraform fmt
+        entry: terraform fmt -check -diff
+        language: system
+        files: '\.tf$'
+        pass_filenames: true
+        stages: [pre-commit]
+
+      - id: terraform-validate
+        name: terraform validate
+        entry: bash -c 'cd infra/terraform && terraform init -backend=false -input=false >/dev/null && terraform validate'
+        language: system
+        files: '\.tf$'
+        pass_filenames: false
+        stages: [pre-push]
+
+      - id: web-check
+        name: web lint + typecheck
+        entry: scripts/git-hooks/web-check.sh
+        language: script
+        files: ^web/
+        pass_filenames: true
+        stages: [pre-push]

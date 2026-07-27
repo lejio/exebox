@@ -1,0 +1,19 @@
+---
+# Deploy Exebox web dashboard on hubs (app.exebox.dev behind Pangolin SSO).
+# Requires Phase 1 + Pangolin + Incus client cert.
+# Also installs the hub provisioner used by Add Server.
+- name: Deploy Exebox provisioner on hubs
+  hosts: hubs
+  gather_facts: true
+  roles:
+    - role: exebox_provisioner
+
+- name: Deploy Exebox web on hubs
+  hosts: hubs
+  gather_facts: true
+  pre_tasks:
+    - name: Load Pangolin API secrets
+      ansible.builtin.include_vars:
+        file: "{{ playbook_dir }}/../inventory/group_vars/hubs/secrets.yml"
+  roles:
+    - role: exebox_web

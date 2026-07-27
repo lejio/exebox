@@ -1,0 +1,204 @@
+---
+- name: Ensure /etc/exebox directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - /etc/exebox
+    - "{{ exebox_web_incus_client_dir }}"
+    - /etc/exebox/fleet
+
+- name: Ensure fleet hosts.json exists
+  ansible.builtin.copy:
+    content: |
+      {"hosts":[],"next_proxy_port":9446}
+    dest: "{{ exebox_web_fleet_hosts_json }}"
+    owner: root
+    group: root
+    mode: "0644"
+    force: false
+
+- name: Ensure worker settings JSON exists
+  ansible.builtin.copy:
+    content: |
+      {"workers":{}}
+    dest: "{{ exebox_web_worker_settings_json }}"
+    owner: root
+    group: root
+    mode: "0644"
+    force: false
+
+- name: Ensure compute groups JSON exists
+  ansible.builtin.copy:
+    content: |
+      {"groups":[]}
+    dest: "{{ exebox_web_compute_groups_json }}"
+    owner: root
+    group: root
+    mode: "0644"
+    force: false
+
+- name: Ensure mail config JSON exists
+  ansible.builtin.copy:
+    content: |
+      {"provider":"none"}
+    dest: "{{ exebox_web_mail_json }}"
+    owner: root
+    group: root
+    mode: "0600"
+    force: false
+
+- name: Install Incus client certificate on hub
+  ansible.builtin.copy:
+    src: "{{ exebox_web_incus_cert_src }}"
+    dest: "{{ exebox_web_incus_cert }}"
+    owner: root
+    group: "{{ exebox_web_user }}"
+    mode: "0644"
+
+- name: Install Incus client key on hub
+  ansible.builtin.copy:
+    src: "{{ exebox_web_incus_key_src }}"
+    dest: "{{ exebox_web_incus_key }}"
+    owner: root
+    group: "{{ exebox_web_user }}"
+    mode: "0640"
+
+- name: Resolve Incus endpoint host for BFF
+  ansible.builtin.set_fact:
+    exebox_web_hub_ip: "{{ ansible_host }}"
+
+- name: Read fleet registry for workers merge
+  ansible.builtin.slurp:
+    src: "{{ exebox_web_fleet_hosts_json }}"
+  register: exebox_web_fleet_slurp
+
+- name: Parse fleet JSON
+  ansible.builtin.set_fact:
+    exebox_web_fleet_data: "{{ exebox_web_fleet_slurp.content | b64decode | from_json }}"
+
+- name: Build workers list from inventory
+  ansible.builtin.set_fact:
+    exebox_web_workers_merged: []
+
+- name: Append inventory workers
+  ansible.builtin.set_fact:
+    exebox_web_workers_merged: "{{ exebox_web_workers_merged + [row] }}"
+  vars:
+    _port: "{{ hostvars[item].incus_proxy_port | default(exebox_web_incus_proxy_port_map[item] | default(none)) }}"
+    _provider: "{{ hostvars[item].exebox_provider | default('contabo' if 'contabo' in item else ('oci' if 'oci' in item else 'unknown')) }}"
+    row:
+      name: "{{ item }}"
+      endpoint: "https://{{ exebox_web_incus_endpoint_host }}:{{ _port }}"
+      provider: "{{ _provider }}"
+      arch: "{{ hostvars[item].exebox_arch | default('amd64') }}"
+      kvm: "{{ hostvars[item].exebox_has_kvm | default(false) | bool }}"
+      proxy_port: "{{ _port }}"
+  loop: "{{ groups['workers'] | default([]) }}"
+  loop_control:
+    label: "{{ item }}"
+
+- name: Assert inventory workers have valid proxy ports
+  ansible.builtin.assert:
+    that:
+      - item.proxy_port is not none
+      - item.proxy_port | string | length > 0
+      - item.proxy_port | int != 8443
+      - item.proxy_port | int >= (exebox_web_incus_proxy_port_min | int)
+      - item.proxy_port | int <= (exebox_web_incus_proxy_port_max | int)
+    fail_msg: >-
+      Missing or invalid Incus proxy port for worker {{ item.name }}
+      (got {{ item.proxy_port }}). Expected {{ exebox_web_incus_proxy_port_min }}–{{ exebox_web_incus_proxy_port_max }}, not 8443.
+  loop: "{{ exebox_web_workers_merged }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Append fleet workers not already in inventory
+  ansible.builtin.set_fact:
+    exebox_web_workers_merged: "{{ exebox_web_workers_merged + [row] }}"
+  vars:
+    row:
+      name: "{{ item.name }}"
+      endpoint: "https://{{ exebox_web_incus_endpoint_host }}:{{ item.proxy_port }}"
+      provider: "{{ item.provider | default('custom') }}"
+      arch: "{{ item.arch | default('amd64') }}"
+      kvm: "{{ item.kvm | default(false) | bool }}"
+      proxy_port: "{{ item.proxy_port }}"
+  loop: "{{ exebox_web_fleet_data.hosts | default([]) }}"
+  when:
+    - (item.role | default('worker')) == 'worker'
+    - item.name is defined
+    - item.name not in (exebox_web_workers_merged | map(attribute='name') | list)
+  loop_control:
+    label: "{{ item.name | default('?') }}"
+
+- name: Assert fleet-added workers have proxy_port
+  ansible.builtin.assert:
+    that:
+      - item.proxy_port is defined
+      - item.proxy_port | int != 8443
+    fail_msg: "Fleet worker {{ item.name }} missing valid proxy_port"
+  loop: "{{ exebox_web_workers_merged }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Check agent API keys file
+  ansible.builtin.stat:
+    path: "{{ exebox_web_agent_api_keys_file }}"
+  register: exebox_web_agent_keys_stat
+
+- name: Generate agent API key (first deploy)
+  when: not exebox_web_agent_keys_stat.stat.exists
+  ansible.builtin.set_fact:
+    exebox_web_agent_api_key_plain: "{{ lookup('password', '/dev/null length=40 chars=ascii_letters,digits') }}"
+
+- name: Write agent API key hashes
+  when: not exebox_web_agent_keys_stat.stat.exists
+  ansible.builtin.copy:
+    content: |
+      # sha256 hashes of Exebox Agent API keys (one per line)
+      sha256:{{ exebox_web_agent_api_key_plain | hash('sha256') }}
+    dest: "{{ exebox_web_agent_api_keys_file }}"
+    owner: root
+    group: "{{ exebox_web_user }}"
+    mode: "0640"
+
+- name: Save agent API key plaintext for operator (once)
+  when: not exebox_web_agent_keys_stat.stat.exists
+  ansible.builtin.copy:
+    content: |
+      {{ exebox_web_agent_api_key_plain }}
+    dest: "{{ exebox_web_agent_api_key_once }}"
+    owner: root
+    group: root
+    mode: "0600"
+    force: false
+
+- name: Show agent API key location
+  when: not exebox_web_agent_keys_stat.stat.exists
+  ansible.builtin.debug:
+    msg: >-
+      Agent API key written to {{ exebox_web_agent_api_key_once }}
+      (Bearer token for https://{{ exebox_web_agent_subdomain }}.{{ exebox_web_base_domain }}/api/v1/).
+      Hash file: {{ exebox_web_agent_api_keys_file }}.
+
+- name: Render Incus workers JSON
+  ansible.builtin.template:
+    src: incus-workers.json.j2
+    dest: /etc/exebox/incus-workers.json
+    owner: root
+    group: "{{ exebox_web_user }}"
+    mode: "0640"
+  notify: Restart exebox-web
+
+- name: Render Exebox web environment file
+  ansible.builtin.template:
+    src: web.env.j2
+    dest: "{{ exebox_web_env_file }}"
+    owner: root
+    group: "{{ exebox_web_user }}"
+    mode: "0640"
+  notify: Restart exebox-web

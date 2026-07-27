@@ -1,0 +1,71 @@
+---
+- name: Read Incus server certificate fingerprint
+  ansible.builtin.shell: |
+    set -euo pipefail
+    openssl x509 -noout -fingerprint -sha256 -in /var/lib/incus/server.crt \
+      | sed 's/.*=//;s/://g' | tr '[:upper:]' '[:lower:]'
+  args:
+    executable: /bin/bash
+  register: incus_fingerprint_cmd
+  changed_when: false
+
+- name: Write Incus endpoint metadata
+  ansible.builtin.copy:
+    dest: "{{ incus_meta_dir }}/endpoint"
+    content: "{{ incus_public_endpoint | default('') }}\n"
+    mode: "0644"
+
+- name: Write Incus server name metadata
+  ansible.builtin.copy:
+    dest: "{{ incus_meta_dir }}/server_name"
+    content: "{{ inventory_hostname }}\n"
+    mode: "0644"
+
+- name: Write Incus fingerprint metadata
+  ansible.builtin.copy:
+    dest: "{{ incus_meta_dir }}/fingerprint"
+    content: "{{ incus_fingerprint_cmd.stdout }}\n"
+    mode: "0644"
+
+- name: Write Incus storage pool metadata
+  ansible.builtin.copy:
+    dest: "{{ incus_meta_dir }}/pool"
+    content: "{{ incus_storage_pool }}\n"
+    mode: "0644"
+
+- name: Write Incus proxy port metadata
+  ansible.builtin.copy:
+    dest: "{{ incus_meta_dir }}/proxy_port"
+    content: "{{ incus_proxy_port }}\n"
+    mode: "0644"
+
+- name: Write Incus SSH jump metadata
+  ansible.builtin.copy:
+    dest: "{{ incus_meta_dir }}/ssh_jump"
+    content: "{{ incus_ssh_user }}@{{ ansible_host }}\n"
+    mode: "0644"
+
+- name: Read KVM availability for CLI placement
+  ansible.builtin.slurp:
+    src: /etc/exebox/kvm
+  register: incus_kvm_slurp
+  failed_when: false
+
+- name: Write Incus KVM metadata
+  ansible.builtin.copy:
+    dest: "{{ incus_meta_dir }}/kvm"
+    content: >-
+      {{
+        (
+          (incus_kvm_slurp.content | b64decode | trim)
+          if (incus_kvm_slurp is succeeded and incus_kvm_slurp.content is defined)
+          else 'no'
+        )
+      }}{{ '\n' }}
+    mode: "0644"
+
+- name: Write Incus arch metadata
+  ansible.builtin.copy:
+    dest: "{{ incus_meta_dir }}/arch"
+    content: "{{ exebox_arch | default(ansible_architecture) | default('amd64') }}\n"
+    mode: "0644"

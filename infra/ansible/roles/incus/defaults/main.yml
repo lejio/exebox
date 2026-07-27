@@ -1,0 +1,71 @@
+---
+# Incus on workers — sandbox hypervisor + HTTPS API for the Exebox dashboard
+
+incus_https_address: "127.0.0.1:8443"
+incus_https_port: 8443
+incus_storage_pool: default
+incus_storage_driver: dir
+incus_bridge: incusbr0
+incus_trust_name: exebox-web
+incus_profile_name: exebox
+
+# Default sandbox RAM (CPU stays shared / oversubscribed — no limits.cpu)
+incus_limits_memory: 1GiB
+
+# Warm pool: keep ~25% of RAM capacity as ready sandboxes (exebox-pool agent)
+incus_pool_enabled: true
+incus_pool_fraction: "0.25"
+incus_pool_ram_reserve_gib: "1"
+incus_pool_env_gib: "1"
+incus_pool_image: ubuntu/24.04/cloud
+incus_pool_guest_user: ubuntu
+incus_pool_ready_timeout: 300
+incus_pool_timer_on_boot: 2min
+incus_pool_timer_interval: 60s
+# Operator SSH pubkey baked into warm guests (must match CLI config.json ssh_pubkey).
+# Empty + no file → skip pre-bake; CLI falls back to claim-time inject.
+incus_operator_pubkey: ""
+# Optional control-node path; if set and readable, copied instead of the string above.
+incus_operator_pubkey_file: ""
+
+# Image remote for CLI launches (images:ubuntu/24.04/cloud, …)
+incus_images_remote_name: images
+incus_images_remote_url: https://images.linuxcontainers.org
+incus_images_remote_protocol: simplestreams
+
+# SSH jump for guest access (laptop → worker → guest on incusbr0)
+incus_ssh_user: "{{ ansible_user | default(exebox_admin_user) | default('exebox') }}"
+
+incus_meta_dir: /etc/exebox/incus
+incus_preseed_path: /etc/exebox/incus-preseed.yaml
+
+# Zabbly package repo (stable channel — Incus 7.x)
+incus_zabbly_key_url: https://pkgs.zabbly.com/key.asc
+incus_zabbly_key_path: /etc/apt/keyrings/zabbly.asc
+incus_zabbly_sources_path: /etc/apt/sources.list.d/zabbly-incus-stable.sources
+incus_zabbly_uri: https://pkgs.zabbly.com/incus/stable
+
+# Client cert on the control node (gitignored)
+incus_client_dir: "{{ playbook_dir }}/../inventory/group_vars/hubs/incus-client"
+incus_client_cert: "{{ incus_client_dir }}/exebox-web.crt"
+incus_client_key: "{{ incus_client_dir }}/exebox-web.key"
+incus_client_cert_remote: /etc/exebox/incus-client/exebox-web.crt
+
+# Pangolin Integration API (same as newt)
+incus_api_base: "https://{{ pangolin_api_domain | default('api.exebox.dev') }}/v1"
+incus_site_name: "{{ inventory_hostname }}"
+incus_resource_name: "incus-{{ inventory_hostname | regex_replace('^exebox-', '') }}"
+
+# Public raw TCP proxy ports on the Pangolin hub (one per worker).
+# Avoid 8443 — Gerbil SNI proxy owns that port by default.
+# TF workers use the map; fleet inventory sets hostvar incus_proxy_port (overrides).
+# Never fall back to 9443/8443 for unknown hosts.
+incus_proxy_port_min: 9443
+incus_proxy_port_max: 9452
+
+incus_proxy_port_map:
+  exebox-contabo: 9443
+  exebox-oci-a: 9444
+  exebox-oci-b: 9445
+
+incus_proxy_port: "{{ incus_proxy_port_map[inventory_hostname] }}"

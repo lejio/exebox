@@ -1,0 +1,12 @@
+[
+{% for w in exebox_web_workers_merged %}
+  {
+    "name": {{ w.name | to_json }},
+    "endpoint": {{ w.endpoint | to_json }},
+    "provider": {{ w.provider | to_json }},
+    "arch": {{ w.arch | to_json }},
+    "kvm": {{ (w.kvm | default(false)) | bool | to_json }}
+  }{% if not loop.last %},{% endif %}
+
+{% endfor %}
+]

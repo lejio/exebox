@@ -1,0 +1,60 @@
+api:
+  insecure: true
+  dashboard: true
+
+providers:
+  http:
+    endpoint: "http://pangolin:3001/api/v1/traefik-config"
+    pollInterval: "5s"
+  file:
+    filename: "/etc/traefik/dynamic_config.yml"
+
+experimental:
+  plugins:
+    badger:
+      moduleName: "github.com/fosrl/badger"
+      version: "{{ pangolin_badger_version }}"
+
+log:
+  level: "INFO"
+  format: "common"
+  maxSize: 100
+  maxBackups: 3
+  maxAge: 3
+  compress: true
+
+certificatesResolvers:
+  letsencrypt:
+    acme:
+      httpChallenge:
+        entryPoint: web
+      email: "{{ pangolin_letsencrypt_email }}"
+      storage: "/letsencrypt/acme.json"
+      caServer: "https://acme-v02.api.letsencrypt.org/directory"
+
+entryPoints:
+  web:
+    address: ":80"
+  websecure:
+    address: ":443"
+    transport:
+      respondingTimeouts:
+        readTimeout: "30m"
+    http:
+      tls:
+        certResolver: "letsencrypt"
+      encodedCharacters:
+        allowEncodedSlash: true
+        allowEncodedQuestionMark: true
+{% for port in pangolin_raw_tcp_ports | default([]) %}
+  # Pangolin raw TCP — name must be tcp-<port> (see docs).
+  # Never include 8443: Gerbil SNI already binds it in this netns.
+  tcp-{{ port }}:
+    address: ":{{ port }}/tcp"
+{% endfor %}
+
+serversTransport:
+  insecureSkipVerify: true
+
+ping:
+  entryPoint: "web"

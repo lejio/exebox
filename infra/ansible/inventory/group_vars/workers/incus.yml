@@ -1,0 +1,3 @@
+# Warm-pool operator pubkey (must match CLI config.json ssh_pubkey).
+# Baked into warm guests so `exebox up` can skip claim-time key inject.
+incus_operator_pubkey_file: "{{ lookup('env', 'HOME') }}/.ssh/exebox.pub"

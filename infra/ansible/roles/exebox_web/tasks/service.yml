@@ -1,0 +1,61 @@
+---
+- name: Stop legacy systemd exebox-web if present
+  ansible.builtin.systemd:
+    name: "{{ exebox_web_service }}"
+    state: stopped
+    enabled: false
+  failed_when: false
+
+- name: Remove legacy systemd unit if present
+  ansible.builtin.file:
+    path: /etc/systemd/system/{{ exebox_web_service }}.service
+    state: absent
+  register: exebox_web_unit_removed
+
+- name: Reload systemd after unit removal
+  when: exebox_web_unit_removed.changed
+  ansible.builtin.systemd:
+    daemon_reload: true
+
+- name: Ensure compose directory exists
+  ansible.builtin.file:
+    path: "{{ exebox_web_compose_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Deploy exebox-web docker compose file
+  ansible.builtin.template:
+    src: docker-compose.yml.j2
+    dest: "{{ exebox_web_compose_dir }}/docker-compose.yml"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart exebox-web
+
+- name: Assert Pangolin docker network exists
+  ansible.builtin.command:
+    cmd: docker network inspect {{ exebox_web_docker_network }}
+  register: exebox_web_net
+  changed_when: false
+  failed_when: exebox_web_net.rc != 0
+
+- name: Start exebox-web container
+  ansible.builtin.command:
+    cmd: docker compose -f {{ exebox_web_compose_dir }}/docker-compose.yml up -d --pull missing
+  register: exebox_web_compose_up
+  changed_when: "'Started' in exebox_web_compose_up.stderr or 'Creating' in exebox_web_compose_up.stderr or 'Recreate' in exebox_web_compose_up.stderr or exebox_web_compose_up.rc == 0"
+
+- name: Wait for exebox-web HTTP inside container network
+  ansible.builtin.command:
+    cmd: >-
+      docker run --rm --network {{ exebox_web_docker_network }}
+      curlimages/curl:8.5.0
+      -fsS -m 5 -o /dev/null
+      http://{{ exebox_web_container_name }}:{{ exebox_web_port }}/
+  register: exebox_web_health
+  retries: 15
+  delay: 2
+  until: exebox_web_health.rc == 0
+  changed_when: false

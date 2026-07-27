@@ -1,0 +1,13 @@
+---
+# Newt site connectors on workers (Phase 2) — requires Integration API + API key.
+# Secrets live under hubs/group_vars; load explicitly so workers see them.
+# Use include_vars (not vars_files) so --syntax-check works without a real secrets.yml.
+- name: Deploy Newt on workers
+  hosts: workers
+  gather_facts: true
+  pre_tasks:
+    - name: Load Pangolin API secrets
+      ansible.builtin.include_vars:
+        file: "{{ playbook_dir }}/../inventory/group_vars/hubs/secrets.yml"
+  roles:
+    - role: newt

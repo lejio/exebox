@@ -1,0 +1,57 @@
+# Local Traefik static config — file TLS provider (no Let's Encrypt).
+api:
+  insecure: true
+  dashboard: true
+
+providers:
+  http:
+    endpoint: "http://pangolin:3001/api/v1/traefik-config"
+    pollInterval: "5s"
+  file:
+    filename: "/etc/traefik/dynamic_config.yml"
+
+experimental:
+  plugins:
+    badger:
+      moduleName: "github.com/fosrl/badger"
+      version: "v1.4.0"
+
+log:
+  level: "INFO"
+  format: "common"
+
+tls:
+  stores:
+    default:
+      defaultCertificate:
+        certFile: /certs/exebox.local.crt
+        keyFile: /certs/exebox.local.key
+  certificates:
+    - certFile: /certs/exebox.local.crt
+      keyFile: /certs/exebox.local.key
+
+entryPoints:
+  web:
+    address: ":80"
+  websecure:
+    address: ":443"
+    transport:
+      respondingTimeouts:
+        readTimeout: "30m"
+    http:
+      tls: {}
+      encodedCharacters:
+        allowEncodedSlash: true
+        allowEncodedQuestionMark: true
+  tcp-9443:
+    address: ":9443/tcp"
+  tcp-9444:
+    address: ":9444/tcp"
+  tcp-9445:
+    address: ":9445/tcp"
+
+serversTransport:
+  insecureSkipVerify: true
+
+ping:
+  entryPoint: "web"

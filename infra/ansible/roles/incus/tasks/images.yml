@@ -1,0 +1,14 @@
+---
+# Ensure simplestreams image remote for CLI / launch (images:ubuntu/…).
+- name: List Incus remotes
+  ansible.builtin.command:
+    cmd: incus remote list -f csv -c n
+  register: incus_remote_list
+  changed_when: false
+
+- name: Add images simplestreams remote
+  ansible.builtin.command:
+    cmd: >-
+      incus remote add {{ incus_images_remote_name }} {{ incus_images_remote_url }}
+      --protocol={{ incus_images_remote_protocol }}
+  when: incus_images_remote_name not in (incus_remote_list.stdout_lines | map('trim') | list)

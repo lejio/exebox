@@ -1,0 +1,106 @@
+---
+# Warm sandbox pool agent (pre-spawn ~25% of RAM capacity)
+
+- name: Ensure /usr/local/lib/exebox exists
+  ansible.builtin.file:
+    path: /usr/local/lib/exebox
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install exebox pool agent
+  ansible.builtin.copy:
+    src: pool-agent.py
+    dest: /usr/local/lib/exebox/pool-agent
+    owner: root
+    group: root
+    mode: "0755"
+  notify: Restart exebox-pool timer
+
+- name: Write pool agent environment
+  ansible.builtin.template:
+    src: pool.env.j2
+    dest: "{{ incus_meta_dir }}/pool.env"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart exebox-pool timer
+
+- name: Write operator SSH pubkey for warm pool pre-bake (from file)
+  ansible.builtin.copy:
+    src: "{{ incus_operator_pubkey_file }}"
+    dest: "{{ incus_meta_dir }}/operator_pubkey"
+    owner: root
+    group: root
+    mode: "0644"
+  when:
+    - incus_operator_pubkey_file is defined
+    - incus_operator_pubkey_file | length > 0
+  notify: Restart exebox-pool timer
+
+- name: Write operator SSH pubkey for warm pool pre-bake (from content)
+  ansible.builtin.copy:
+    content: "{{ incus_operator_pubkey | trim }}\n"
+    dest: "{{ incus_meta_dir }}/operator_pubkey"
+    owner: root
+    group: root
+    mode: "0644"
+  when:
+    - incus_operator_pubkey_file is not defined or (incus_operator_pubkey_file | length) == 0
+    - incus_operator_pubkey is defined
+    - (incus_operator_pubkey | trim | length) > 0
+  notify: Restart exebox-pool timer
+
+- name: Remove empty operator pubkey when unset
+  ansible.builtin.file:
+    path: "{{ incus_meta_dir }}/operator_pubkey"
+    state: absent
+  when:
+    - incus_operator_pubkey_file is not defined or (incus_operator_pubkey_file | length) == 0
+    - incus_operator_pubkey is not defined or (incus_operator_pubkey | trim | length) == 0
+  notify: Restart exebox-pool timer
+
+- name: Install exebox-pool systemd service
+  ansible.builtin.template:
+    src: exebox-pool.service.j2
+    dest: /etc/systemd/system/exebox-pool.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart exebox-pool timer
+
+- name: Install exebox-pool systemd timer
+  ansible.builtin.template:
+    src: exebox-pool.timer.j2
+    dest: /etc/systemd/system/exebox-pool.timer
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart exebox-pool timer
+
+- name: Enable and start exebox-pool timer
+  ansible.builtin.systemd:
+    name: exebox-pool.timer
+    enabled: true
+    state: started
+    daemon_reload: true
+  when: incus_pool_enabled | bool
+
+- name: Disable exebox-pool timer when pool disabled
+  ansible.builtin.systemd:
+    name: exebox-pool.timer
+    enabled: false
+    state: stopped
+    daemon_reload: true
+  when: not (incus_pool_enabled | bool)
+
+- name: Kick initial warm pool fill
+  ansible.builtin.systemd:
+    name: exebox-pool.service
+    state: started
+  when: incus_pool_enabled | bool
+  # Fill can take a long time (image pull + boot × batch); do not block the playbook.
+  async: 1
+  poll: 0
+  failed_when: false

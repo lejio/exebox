@@ -1,0 +1,57 @@
+---
+- name: Require Debian family for Incus
+  ansible.builtin.assert:
+    that:
+      - ansible_os_family == "Debian"
+    fail_msg: Incus role currently supports Debian/Ubuntu only.
+
+- name: Require Pangolin Integration API credentials
+  ansible.builtin.assert:
+    that:
+      - pangolin_api_key is defined
+      - pangolin_api_key | length > 0
+      - pangolin_org_id is defined
+      - pangolin_org_id | length > 0
+    fail_msg: >-
+      Set pangolin_api_key and pangolin_org_id in
+      inventory/group_vars/hubs/secrets.yml (required for Pangolin raw TCP
+      resources; see secrets.yml.example).
+
+- name: Require Incus webapp client certificate on control node
+  ansible.builtin.stat:
+    path: "{{ incus_client_cert }}"
+  register: incus_client_cert_stat
+  delegate_to: localhost
+  become: false
+
+- name: Assert Incus client certificate exists
+  ansible.builtin.assert:
+    that:
+      - incus_client_cert_stat.stat.exists
+    fail_msg: >-
+      Missing {{ incus_client_cert }}. The playbook pre_tasks should generate
+      it under inventory/group_vars/hubs/incus-client/.
+
+- name: Install Incus packages
+  ansible.builtin.include_tasks: install.yml
+
+- name: Initialize Incus daemon
+  ansible.builtin.include_tasks: init.yml
+
+- name: Trust Exebox webapp client certificate
+  ansible.builtin.include_tasks: trust.yml
+
+- name: Ensure images remote for CLI launches
+  ansible.builtin.include_tasks: images.yml
+
+- name: Ensure exebox profile for CLI sandboxes
+  ansible.builtin.include_tasks: profile.yml
+
+- name: Publish Incus API via Pangolin raw TCP
+  ansible.builtin.include_tasks: pangolin_resource.yml
+
+- name: Write /etc/exebox/incus metadata
+  ansible.builtin.include_tasks: metadata.yml
+
+- name: Install warm sandbox pool agent
+  ansible.builtin.include_tasks: pool.yml

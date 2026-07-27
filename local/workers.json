@@ -1,0 +1,23 @@
+[
+  {
+    "name": "exebox-contabo",
+    "endpoint": "https://mock-incus-contabo:8443",
+    "provider": "contabo",
+    "arch": "amd64",
+    "kvm": true
+  },
+  {
+    "name": "exebox-oci-a",
+    "endpoint": "https://mock-incus-oci-a:8443",
+    "provider": "oci",
+    "arch": "arm64",
+    "kvm": false
+  },
+  {
+    "name": "exebox-oci-b",
+    "endpoint": "https://mock-incus-oci-b:8443",
+    "provider": "oci",
+    "arch": "arm64",
+    "kvm": false
+  }
+]

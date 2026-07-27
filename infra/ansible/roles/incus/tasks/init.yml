@@ -1,0 +1,51 @@
+---
+- name: Create Incus metadata directory
+  ansible.builtin.file:
+    path: "{{ incus_meta_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Check whether Incus storage pool already exists
+  ansible.builtin.command:
+    cmd: incus storage show {{ incus_storage_pool }}
+  register: incus_storage_show
+  changed_when: false
+  failed_when: false
+
+- name: Deploy Incus preseed YAML
+  ansible.builtin.template:
+    src: preseed.yaml.j2
+    dest: "{{ incus_preseed_path }}"
+    owner: root
+    group: root
+    mode: "0600"
+  when: incus_storage_show.rc != 0
+
+- name: Initialize Incus via preseed
+  ansible.builtin.command:
+    cmd: incus admin init --preseed
+    stdin: "{{ lookup('template', 'preseed.yaml.j2') }}"
+  when: incus_storage_show.rc != 0
+
+- name: Ensure Incus HTTPS API listens on localhost
+  ansible.builtin.command:
+    cmd: incus config set core.https_address {{ incus_https_address }}
+  register: incus_https_set
+  changed_when: false
+
+- name: Verify Incus daemon responds
+  ansible.builtin.command:
+    cmd: incus info
+  register: incus_info
+  changed_when: false
+
+- name: Verify Incus resources API (host RAM/CPU for dashboard)
+  ansible.builtin.command:
+    cmd: incus query /1.0/resources
+  register: incus_resources
+  changed_when: false
+  failed_when: >-
+    incus_resources.rc != 0
+    or ('memory' not in incus_resources.stdout)

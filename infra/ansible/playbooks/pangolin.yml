@@ -1,0 +1,7 @@
+---
+# Pangolin hub stack (Phase 2) — does not run as part of site.yml / default bootstrap
+- name: Deploy Pangolin on hubs
+  hosts: hubs
+  gather_facts: true
+  roles:
+    - role: pangolin

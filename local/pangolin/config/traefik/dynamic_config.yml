@@ -1,0 +1,111 @@
+# Local Traefik dynamic routes — Pangolin UI + direct app → exebox-web (no Badger).
+http:
+  middlewares:
+    redirect-to-https:
+      redirectScheme:
+        scheme: https
+    int-api-root-to-docs:
+      redirectRegex:
+        regex: "^https://api.exebox.local/?$"
+        replacement: "https://api.exebox.local/v1/docs/"
+        permanent: false
+
+  routers:
+    main-app-router-redirect:
+      rule: "Host(`pangolin.exebox.local`)"
+      service: next-service
+      entryPoints:
+        - web
+      middlewares:
+        - redirect-to-https
+
+    next-router:
+      rule: "Host(`pangolin.exebox.local`) && !PathPrefix(`/api/v1`)"
+      service: next-service
+      entryPoints:
+        - websecure
+      tls: {}
+
+    api-router:
+      rule: "Host(`pangolin.exebox.local`) && PathPrefix(`/api/v1`)"
+      service: api-service
+      entryPoints:
+        - websecure
+      tls: {}
+
+    ws-router:
+      rule: "Host(`pangolin.exebox.local`)"
+      service: api-service
+      entryPoints:
+        - websecure
+      tls: {}
+
+    int-api-router-redirect:
+      rule: "Host(`api.exebox.local`)"
+      service: int-api-service
+      entryPoints:
+        - web
+      middlewares:
+        - redirect-to-https
+
+    int-api-root-router:
+      rule: "Host(`api.exebox.local`) && Path(`/`)"
+      service: int-api-service
+      entryPoints:
+        - websecure
+      middlewares:
+        - int-api-root-to-docs
+      tls: {}
+
+    int-api-router:
+      rule: "Host(`api.exebox.local`)"
+      service: int-api-service
+      entryPoints:
+        - websecure
+      tls: {}
+
+    # Direct route to the ops dashboard (bypasses Pangolin SSO for local smoke).
+    exebox-app-redirect:
+      rule: "Host(`app.exebox.local`)"
+      service: exebox-web-service
+      entryPoints:
+        - web
+      middlewares:
+        - redirect-to-https
+
+    exebox-app:
+      rule: "Host(`app.exebox.local`)"
+      service: exebox-web-service
+      entryPoints:
+        - websecure
+      tls: {}
+
+  services:
+    next-service:
+      loadBalancer:
+        servers:
+          - url: "http://pangolin:3002"
+
+    api-service:
+      loadBalancer:
+        servers:
+          - url: "http://pangolin:3000"
+
+    int-api-service:
+      loadBalancer:
+        servers:
+          - url: "http://pangolin:3003"
+
+    exebox-web-service:
+      loadBalancer:
+        servers:
+          - url: "http://exebox-web:3080"
+
+tcp:
+  serversTransports:
+    pp-transport-v1:
+      proxyProtocol:
+        version: 1
+    pp-transport-v2:
+      proxyProtocol:
+        version: 2

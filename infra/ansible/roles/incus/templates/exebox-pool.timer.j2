@@ -1,0 +1,13 @@
+[Unit]
+Description=Exebox warm sandbox pool refill timer
+Documentation=file:///usr/local/lib/exebox/pool-agent
+
+[Timer]
+OnBootSec={{ incus_pool_timer_on_boot }}
+OnUnitActiveSec={{ incus_pool_timer_interval }}
+AccuracySec=10s
+Persistent=true
+Unit=exebox-pool.service
+
+[Install]
+WantedBy=timers.target

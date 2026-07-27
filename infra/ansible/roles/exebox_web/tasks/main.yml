@@ -1,0 +1,65 @@
+---
+- name: Require Pangolin Integration API credentials
+  ansible.builtin.assert:
+    that:
+      - pangolin_api_key is defined
+      - pangolin_api_key | length > 0
+      - pangolin_org_id is defined
+      - pangolin_org_id | length > 0
+    fail_msg: >-
+      Set pangolin_api_key and pangolin_org_id in
+      inventory/group_vars/hubs/secrets.yml for --dashboard.
+
+- name: Require Incus client certificate on control node
+  ansible.builtin.stat:
+    path: "{{ exebox_web_incus_cert_src }}"
+  register: exebox_web_cert_stat
+  delegate_to: localhost
+  become: false
+
+- name: Require Incus client key on control node
+  ansible.builtin.stat:
+    path: "{{ exebox_web_incus_key_src }}"
+  register: exebox_web_key_stat
+  delegate_to: localhost
+  become: false
+
+- name: Assert Incus client material exists
+  ansible.builtin.assert:
+    that:
+      - exebox_web_cert_stat.stat.exists
+      - exebox_web_key_stat.stat.exists
+    fail_msg: >-
+      Missing {{ exebox_web_incus_cert_src }} / {{ exebox_web_incus_key_src }}.
+      Run ./infra/scripts/bootstrap.sh --incus first.
+
+- name: Require web source tree on control node
+  ansible.builtin.stat:
+    path: "{{ exebox_web_src_dir }}/package.json"
+  register: exebox_web_src_stat
+  delegate_to: localhost
+  become: false
+
+- name: Assert web source exists
+  ansible.builtin.assert:
+    that:
+      - exebox_web_src_stat.stat.exists
+    fail_msg: "Missing web app at {{ exebox_web_src_dir }}"
+
+- name: Install Node.js for Exebox web
+  ansible.builtin.include_tasks: node.yml
+
+- name: Deploy Exebox web app files and build
+  ansible.builtin.include_tasks: deploy.yml
+
+- name: Configure Incus client material and env
+  ansible.builtin.include_tasks: config.yml
+
+- name: Install and start exebox-web systemd unit
+  ansible.builtin.include_tasks: service.yml
+
+- name: Ensure Pangolin HTTP resource app.exebox.dev
+  ansible.builtin.include_tasks: pangolin_resource.yml
+
+- name: Ensure Pangolin HTTP resource agent.exebox.dev (no SSO)
+  ansible.builtin.include_tasks: pangolin_agent_resource.yml

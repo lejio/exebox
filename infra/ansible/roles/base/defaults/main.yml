@@ -1,0 +1,4 @@
+---
+# defaults file for base
+exebox_timezone: UTC
+exebox_ufw_allow_ssh: true

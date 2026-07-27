@@ -1,0 +1,116 @@
+---
+- name: Require pangolin_server_secret
+  ansible.builtin.assert:
+    that:
+      - pangolin_server_secret is defined
+      - pangolin_server_secret | length >= 32
+    fail_msg: >-
+      Set pangolin_server_secret in inventory/group_vars/hubs/secrets.yml
+      (copy secrets.yml.example; openssl rand -hex 32).
+
+- name: Install Docker Engine
+  ansible.builtin.include_tasks: docker.yml
+  when: ansible_os_family == "Debian"
+
+- name: UFW allow Pangolin HTTP
+  ansible.builtin.command: ufw allow 80/tcp
+  register: pangolin_ufw_80
+  changed_when: "'Rules updated' in pangolin_ufw_80.stdout or 'existing' not in pangolin_ufw_80.stdout|lower"
+  when: ansible_os_family == "Debian"
+
+- name: UFW allow Pangolin HTTPS
+  ansible.builtin.command: ufw allow 443/tcp
+  register: pangolin_ufw_443
+  changed_when: "'Rules updated' in pangolin_ufw_443.stdout or 'existing' not in pangolin_ufw_443.stdout|lower"
+  when: ansible_os_family == "Debian"
+
+- name: UFW allow Gerbil site WireGuard
+  ansible.builtin.command: ufw allow 51820/udp
+  register: pangolin_ufw_51820
+  changed_when: "'Rules updated' in pangolin_ufw_51820.stdout or 'existing' not in pangolin_ufw_51820.stdout|lower"
+  when: ansible_os_family == "Debian"
+
+- name: UFW allow Gerbil client WireGuard
+  ansible.builtin.command: ufw allow 21820/udp
+  register: pangolin_ufw_21820
+  changed_when: "'Rules updated' in pangolin_ufw_21820.stdout or 'existing' not in pangolin_ufw_21820.stdout|lower"
+  when: ansible_os_family == "Debian"
+
+- name: UFW allow Pangolin raw TCP ports (Incus remotes)
+  ansible.builtin.command: "ufw allow {{ item }}/tcp"
+  register: pangolin_ufw_raw
+  changed_when: "'Rules updated' in pangolin_ufw_raw.stdout or 'existing' not in pangolin_ufw_raw.stdout|lower"
+  loop: "{{ pangolin_raw_tcp_ports }}"
+  when: ansible_os_family == "Debian"
+
+- name: Create Pangolin directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - "{{ pangolin_install_dir }}"
+    - "{{ pangolin_install_dir }}/config"
+    - "{{ pangolin_install_dir }}/config/db"
+    - "{{ pangolin_install_dir }}/config/letsencrypt"
+    - "{{ pangolin_install_dir }}/config/traefik"
+    - "{{ pangolin_install_dir }}/config/traefik/logs"
+
+- name: Deploy docker-compose.yml
+  ansible.builtin.template:
+    src: docker-compose.yml.j2
+    dest: "{{ pangolin_install_dir }}/docker-compose.yml"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart pangolin stack
+
+- name: Deploy Pangolin config.yml
+  ansible.builtin.template:
+    src: config.yml.j2
+    dest: "{{ pangolin_install_dir }}/config/config.yml"
+    owner: root
+    group: root
+    mode: "0600"
+  notify: Restart pangolin stack
+
+- name: Deploy Traefik static config
+  ansible.builtin.template:
+    src: traefik_config.yml.j2
+    dest: "{{ pangolin_install_dir }}/config/traefik/traefik_config.yml"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart pangolin stack
+
+- name: Deploy Traefik dynamic config
+  ansible.builtin.template:
+    src: dynamic_config.yml.j2
+    dest: "{{ pangolin_install_dir }}/config/traefik/dynamic_config.yml"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart pangolin stack
+
+- name: Ensure Pangolin stack is up
+  ansible.builtin.command:
+    cmd: docker compose up -d
+    chdir: "{{ pangolin_install_dir }}"
+  register: pangolin_compose_up
+  changed_when: >-
+    'Started' in pangolin_compose_up.stderr
+    or 'Created' in pangolin_compose_up.stderr
+    or 'Recreated' in pangolin_compose_up.stderr
+    or 'Pulling' in pangolin_compose_up.stderr
+
+- name: Wait for Pangolin API health
+  ansible.builtin.command:
+    cmd: docker compose exec -T pangolin curl -sf http://localhost:3001/api/v1/
+    chdir: "{{ pangolin_install_dir }}"
+  register: pangolin_health
+  retries: 30
+  delay: 5
+  until: pangolin_health.rc == 0
+  changed_when: false

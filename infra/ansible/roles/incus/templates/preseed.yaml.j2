@@ -1,0 +1,23 @@
+# Incus preseed — noninteractive init for Exebox workers
+config:
+  core.https_address: "{{ incus_https_address }}"
+networks:
+  - name: "{{ incus_bridge }}"
+    type: bridge
+    config:
+      ipv4.address: auto
+      ipv6.address: none
+storage_pools:
+  - name: "{{ incus_storage_pool }}"
+    driver: "{{ incus_storage_driver }}"
+profiles:
+  - name: default
+    devices:
+      root:
+        path: /
+        pool: "{{ incus_storage_pool }}"
+        type: disk
+      eth0:
+        name: eth0
+        network: "{{ incus_bridge }}"
+        type: nic

@@ -1,0 +1,6 @@
+---
+- name: Restart newt
+  ansible.builtin.systemd:
+    name: newt
+    state: restarted
+    daemon_reload: true

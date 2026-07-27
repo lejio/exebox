@@ -1,0 +1,7 @@
+---
+- name: Exebox base host configuration
+  hosts: exebox
+  gather_facts: true
+  roles:
+    - role: base
+    - role: node_prep

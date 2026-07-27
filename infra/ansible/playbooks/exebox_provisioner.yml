@@ -1,0 +1,7 @@
+---
+# Install hub provisioner for dashboard Add Server jobs.
+- name: Deploy Exebox provisioner on hubs
+  hosts: hubs
+  gather_facts: true
+  roles:
+    - role: exebox_provisioner

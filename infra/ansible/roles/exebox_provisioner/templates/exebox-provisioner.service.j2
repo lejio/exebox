@@ -1,0 +1,16 @@
+[Unit]
+Description=Exebox provisioner (Add Server jobs)
+After=network.target
+
+[Service]
+Type=simple
+EnvironmentFile={{ exebox_provisioner_config_dir }}/provisioner.env
+WorkingDirectory={{ exebox_provisioner_install_dir }}
+ExecStart=/usr/bin/node {{ exebox_provisioner_install_dir }}/dist/index.js
+Restart=on-failure
+RestartSec=3
+User=root
+Group={{ exebox_provisioner_user }}
+
+[Install]
+WantedBy=multi-user.target

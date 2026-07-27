@@ -1,0 +1,20 @@
+[Unit]
+Description=Exebox web dashboard
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User={{ exebox_web_user }}
+Group={{ exebox_web_user }}
+WorkingDirectory={{ exebox_web_install_dir }}
+EnvironmentFile={{ exebox_web_env_file }}
+ExecStart=/usr/bin/npm run start -- --port {{ exebox_web_port }} --hostname 0.0.0.0
+Restart=on-failure
+RestartSec=5
+# Bind on all interfaces so Docker/Traefik can reach via docker0 gateway.
+AmbientCapabilities=
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,173 @@
+# Exebox local simulation — mock Incus workers + dashboard (+ optional Pangolin hub).
+# Usage:
+#   ./local/up.sh
+#   ./local/up.sh --with-hub
+name: exebox-local
+
+networks:
+  pangolin:
+    name: pangolin
+    driver: bridge
+
+services:
+  mock-incus-contabo:
+    build:
+      context: ./mock-incus
+    container_name: mock-incus-contabo
+    restart: unless-stopped
+    environment:
+      WORKER_NAME: exebox-contabo
+      PROVIDER: contabo
+      ARCH: amd64
+      CPU_TOTAL: "6"
+      MEM_TOTAL: "25769803776"
+      DISK_TOTAL: "193273528320"
+      INSTANCE_COUNT: "3"
+      TLS_CERT: /certs/mock-incus-contabo.crt
+      TLS_KEY: /certs/mock-incus-contabo.key
+      TLS_CA: /certs/ca.crt
+      PORT: "8443"
+    volumes:
+      - ./certs:/certs:ro
+    ports:
+      - "18443:8443"
+    networks:
+      - pangolin
+
+  mock-incus-oci-a:
+    build:
+      context: ./mock-incus
+    container_name: mock-incus-oci-a
+    restart: unless-stopped
+    environment:
+      WORKER_NAME: exebox-oci-a
+      PROVIDER: oci
+      ARCH: arm64
+      CPU_TOTAL: "4"
+      MEM_TOTAL: "12884901888"
+      DISK_TOTAL: "53687091200"
+      INSTANCE_COUNT: "2"
+      TLS_CERT: /certs/mock-incus-oci-a.crt
+      TLS_KEY: /certs/mock-incus-oci-a.key
+      TLS_CA: /certs/ca.crt
+      PORT: "8443"
+    volumes:
+      - ./certs:/certs:ro
+    ports:
+      - "18444:8443"
+    networks:
+      - pangolin
+
+  mock-incus-oci-b:
+    build:
+      context: ./mock-incus
+    container_name: mock-incus-oci-b
+    restart: unless-stopped
+    environment:
+      WORKER_NAME: exebox-oci-b
+      PROVIDER: oci
+      ARCH: arm64
+      CPU_TOTAL: "4"
+      MEM_TOTAL: "12884901888"
+      DISK_TOTAL: "53687091200"
+      INSTANCE_COUNT: "1"
+      TLS_CERT: /certs/mock-incus-oci-b.crt
+      TLS_KEY: /certs/mock-incus-oci-b.key
+      TLS_CA: /certs/ca.crt
+      PORT: "8443"
+    volumes:
+      - ./certs:/certs:ro
+    ports:
+      - "18445:8443"
+    networks:
+      - pangolin
+
+  exebox-web:
+    build:
+      context: ../web
+      dockerfile: ../local/web.Dockerfile
+    container_name: exebox-web
+    restart: unless-stopped
+    depends_on:
+      - mock-incus-contabo
+      - mock-incus-oci-a
+      - mock-incus-oci-b
+    environment:
+      NODE_ENV: production
+      PORT: "3080"
+      HOSTNAME: "0.0.0.0"
+      INCUS_WORKERS_FILE: /etc/exebox/incus-workers.json
+      INCUS_CLIENT_CERT: /etc/exebox/incus-client/exebox-web.crt
+      INCUS_CLIENT_KEY: /etc/exebox/incus-client/exebox-web.key
+      INCUS_POLL_MS: "2000"
+      EXEBOX_AGENT_API_KEYS: "local-dev-agent-key"
+      EXEBOX_BASE_DOMAIN: "exebox.local"
+    volumes:
+      - ./workers.json:/etc/exebox/incus-workers.json:ro
+      - ./certs/exebox-web.crt:/etc/exebox/incus-client/exebox-web.crt:ro
+      - ./certs/exebox-web.key:/etc/exebox/incus-client/exebox-web.key:ro
+    ports:
+      - "3000:3080"
+    networks:
+      - pangolin
+
+  # Optional hub profile: real Pangolin + Gerbil + Traefik (local TLS, no ACME).
+  pangolin:
+    profiles: ["hub"]
+    image: docker.io/fosrl/pangolin:latest
+    container_name: pangolin
+    restart: unless-stopped
+    volumes:
+      - ./pangolin/config:/app/config
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3001/api/v1/"]
+      interval: 10s
+      timeout: 10s
+      retries: 15
+    networks:
+      - pangolin
+
+  gerbil:
+    profiles: ["hub"]
+    image: docker.io/fosrl/gerbil:latest
+    container_name: gerbil
+    restart: unless-stopped
+    depends_on:
+      pangolin:
+        condition: service_healthy
+    command:
+      - --reachableAt=http://gerbil:3004
+      - --generateAndSaveKeyTo=/var/config/key
+      - --remoteConfig=http://pangolin:3001/api/v1/
+    volumes:
+      - ./pangolin/config:/var/config
+    cap_add:
+      - NET_ADMIN
+      - SYS_MODULE
+    ports:
+      - "80:80"
+      - "443:443"
+      - "51820:51820/udp"
+      - "21820:21820/udp"
+      - "9443:9443"
+      - "9444:9444"
+      - "9445:9445"
+    networks:
+      - pangolin
+
+  traefik:
+    profiles: ["hub"]
+    image: docker.io/traefik:v3.6
+    container_name: traefik
+    restart: unless-stopped
+    network_mode: service:gerbil
+    depends_on:
+      pangolin:
+        condition: service_healthy
+      gerbil:
+        condition: service_started
+    command:
+      - --configFile=/etc/traefik/traefik_config.yml
+    volumes:
+      - ./pangolin/config/traefik:/etc/traefik:ro
+      - ./certs:/certs:ro

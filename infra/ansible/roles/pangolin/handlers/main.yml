@@ -1,0 +1,11 @@
+---
+- name: Restart docker
+  ansible.builtin.service:
+    name: docker
+    state: restarted
+
+- name: Restart pangolin stack
+  ansible.builtin.command:
+    # Force recreate so bind-mounted config.yml changes (e.g. Integration API) take effect
+    cmd: docker compose up -d --force-recreate
+    chdir: "{{ pangolin_install_dir }}"

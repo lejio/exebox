@@ -1,0 +1,26 @@
+---
+# Newt site connector on workers — https://docs.pangolin.net/manage/sites/install-site
+
+newt_install_dir: /usr/local/bin
+newt_config_dir: /etc/newt
+newt_env_file: "{{ newt_config_dir }}/newt.env"
+newt_binary: "{{ newt_install_dir }}/newt"
+
+# Pangolin endpoints (dashboard for Newt; Integration API for site create)
+newt_pangolin_endpoint: "https://{{ pangolin_dashboard_domain | default('pangolin.exebox.dev') }}"
+newt_api_base: "https://{{ pangolin_api_domain | default('api.exebox.dev') }}/v1"
+
+# Site display name defaults to inventory hostname
+newt_site_name: "{{ inventory_hostname }}"
+
+# Binary version — bump intentionally (release assets: newt_linux_amd64 / newt_linux_arm64)
+newt_version: "1.15.0"
+
+# Map exebox_arch → GitHub asset suffix
+newt_arch_map:
+  amd64: amd64
+  arm64: arm64
+
+newt_github_asset: "newt_linux_{{ newt_arch_map[exebox_arch | default('amd64')] }}"
+newt_download_url: >-
+  https://github.com/fosrl/newt/releases/download/{{ newt_version }}/{{ newt_github_asset }}

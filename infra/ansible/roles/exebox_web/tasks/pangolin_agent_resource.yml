@@ -1,0 +1,176 @@
+---
+# Pangolin HTTP resource: agent.<base> → hub Next.js (no SSO; Agent API key auth).
+
+- name: List Pangolin public resources (agent)
+  ansible.builtin.uri:
+    url: "{{ exebox_web_api_base }}/org/{{ pangolin_org_id }}/resources"
+    method: GET
+    headers:
+      Authorization: "Bearer {{ pangolin_api_key }}"
+      Accept: application/json
+    status_code: [200]
+    return_content: true
+  register: exebox_web_agent_resources_list
+  delegate_to: localhost
+  become: false
+
+- name: Find existing agent API resource
+  ansible.builtin.set_fact:
+    exebox_web_agent_matching_resources: >-
+      {{
+        (exebox_web_agent_resources_list.json.data.resources
+          | default(exebox_web_agent_resources_list.json.data | default([])))
+        | selectattr('name', 'defined')
+        | selectattr('name', 'equalto', exebox_web_agent_resource_name)
+        | list
+      }}
+
+- name: Create Pangolin HTTP resource for agent subdomain
+  when: exebox_web_agent_matching_resources | length == 0
+  ansible.builtin.uri:
+    url: "{{ exebox_web_api_base }}/org/{{ pangolin_org_id }}/resource"
+    method: PUT
+    headers:
+      Authorization: "Bearer {{ pangolin_api_key }}"
+      Accept: application/json
+      Content-Type: application/json
+    body_format: json
+    body:
+      name: "{{ exebox_web_agent_resource_name }}"
+      http: true
+      subdomain: "{{ exebox_web_agent_subdomain }}"
+      domainId: "{{ exebox_web_domain_id }}"
+      protocol: tcp
+    status_code: [200, 201]
+    return_content: true
+  register: exebox_web_agent_resource_create
+  delegate_to: localhost
+  become: false
+
+- name: Capture agent resourceId from create
+  when: >-
+    exebox_web_agent_resource_create is defined
+    and exebox_web_agent_resource_create is not skipped
+    and exebox_web_agent_resource_create.json is defined
+    and exebox_web_agent_resource_create.json.data.resourceId is defined
+  ansible.builtin.set_fact:
+    exebox_web_agent_resource_id: "{{ exebox_web_agent_resource_create.json.data.resourceId }}"
+
+- name: Capture agent resourceId from existing
+  when: >-
+    exebox_web_agent_resource_id is not defined
+    and exebox_web_agent_matching_resources | length > 0
+  ansible.builtin.set_fact:
+    exebox_web_agent_resource_id: "{{ exebox_web_agent_matching_resources[0].resourceId }}"
+
+- name: Assert agent resourceId
+  ansible.builtin.assert:
+    that:
+      - exebox_web_agent_resource_id is defined
+      - exebox_web_agent_resource_id | string | length > 0
+    fail_msg: Failed to resolve Pangolin resourceId for {{ exebox_web_agent_resource_name }}.
+
+- name: Disable Pangolin SSO on agent resource (API-key auth only)
+  ansible.builtin.uri:
+    url: "{{ exebox_web_api_base }}/resource/{{ exebox_web_agent_resource_id }}"
+    method: POST
+    headers:
+      Authorization: "Bearer {{ pangolin_api_key }}"
+      Accept: application/json
+      Content-Type: application/json
+    body_format: json
+    body:
+      sso: false
+    status_code: [200, 201]
+    return_content: true
+  delegate_to: localhost
+  become: false
+  failed_when: false
+
+- name: List targets for agent resource
+  ansible.builtin.uri:
+    url: "{{ exebox_web_api_base }}/resource/{{ exebox_web_agent_resource_id }}/targets"
+    method: GET
+    headers:
+      Authorization: "Bearer {{ pangolin_api_key }}"
+      Accept: application/json
+    status_code: [200]
+    return_content: true
+  register: exebox_web_agent_targets_list
+  delegate_to: localhost
+  become: false
+  failed_when: false
+
+- name: Normalize agent targets
+  ansible.builtin.set_fact:
+    exebox_web_agent_existing_targets: >-
+      {{
+        (exebox_web_agent_targets_list.json.data.targets
+          | default(exebox_web_agent_targets_list.json.data | default([])))
+        if (exebox_web_agent_targets_list.status is defined
+            and exebox_web_agent_targets_list.status == 200)
+        else []
+      }}
+    exebox_web_agent_target_exists: false
+    exebox_web_agent_target_id: ""
+    exebox_web_agent_target_needs_update: false
+
+- name: Detect existing agent target for this site/port
+  ansible.builtin.set_fact:
+    exebox_web_agent_target_exists: true
+    exebox_web_agent_target_id: "{{ item.targetId }}"
+    exebox_web_agent_target_needs_update: >-
+      {{
+        (item.ip | default('') | string) != (exebox_web_target_ip | string)
+        or (item.port | default(0) | int) != (exebox_web_port | int)
+      }}
+  loop: "{{ exebox_web_agent_existing_targets }}"
+  when: >-
+    (item.siteId | default('') | string) == (exebox_web_site_id | string)
+    and (
+      (item.port | default(0) | int) == (exebox_web_port | int)
+      or (item.ip | default('')) in ['172.17.0.1', '127.0.0.1', 'localhost', 'exebox-web']
+    )
+
+- name: Update agent HTTP target to Docker DNS name
+  when:
+    - exebox_web_agent_target_exists | bool
+    - exebox_web_agent_target_needs_update | bool
+    - exebox_web_agent_target_id | string | length > 0
+  ansible.builtin.uri:
+    url: "{{ exebox_web_api_base }}/target/{{ exebox_web_agent_target_id }}"
+    method: POST
+    headers:
+      Authorization: "Bearer {{ pangolin_api_key }}"
+      Accept: application/json
+      Content-Type: application/json
+    body_format: json
+    body:
+      siteId: "{{ exebox_web_site_id | int }}"
+      ip: "{{ exebox_web_target_ip }}"
+      port: "{{ exebox_web_port | int }}"
+      method: http
+    status_code: [200, 201]
+    return_content: true
+  delegate_to: localhost
+  become: false
+
+- name: Add agent HTTP target
+  when: not exebox_web_agent_target_exists
+  ansible.builtin.uri:
+    url: "{{ exebox_web_api_base }}/resource/{{ exebox_web_agent_resource_id }}/target"
+    method: PUT
+    headers:
+      Authorization: "Bearer {{ pangolin_api_key }}"
+      Accept: application/json
+      Content-Type: application/json
+    body_format: json
+    body:
+      siteId: "{{ exebox_web_site_id | int }}"
+      ip: "{{ exebox_web_target_ip }}"
+      port: "{{ exebox_web_port | int }}"
+      method: http
+    status_code: [200, 201]
+    return_content: true
+  delegate_to: localhost
+  become: false

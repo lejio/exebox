@@ -1,0 +1,49 @@
+# Terraform
+**/.terraform/
+**/*.tfstate
+**/*.tfstate.*
+**/*.tfplan
+**/crash.log
+**/override.tf
+**/override.tf.json
+**/*_override.tf
+**/*_override.tf.json
+# Keep .terraform.lock.hcl committed
+
+# Secrets / local config
+infra/terraform/terraform.tfvars
+infra/terraform/secrets/
+*.pem
+*.key
+!*.key.example
+
+# Local Docker simulation certs + generated Pangolin config
+local/certs/*
+!local/certs/.gitkeep
+local/pangolin/config/config.yml
+local/pangolin/config/key
+local/pangolin/config/letsencrypt/
+
+# Ansible
+infra/ansible/inventory/hosts.yml
+infra/ansible/inventory/group_vars/hubs/secrets.yml
+infra/ansible/inventory/group_vars/hubs/incus-client/*
+!infra/ansible/inventory/group_vars/hubs/incus-client/.gitkeep
+!infra/ansible/inventory/group_vars/hubs/incus-client/README.md
+infra/ansible/*.retry
+infra/ansible/playbooks/.exebox-web-src.tgz
+infra/ansible/playbooks/.exebox-ansible-src.tgz
+infra/ansible/playbooks/.exebox-provisioner-src.tgz
+.vault_pass
+
+# Node
+**/node_modules/
+web/.next/
+provisioner/dist/
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*~

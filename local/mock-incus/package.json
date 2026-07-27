@@ -1,0 +1,13 @@
+{
+  "name": "exebox-mock-incus",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Minimal Incus HTTPS mock for local Exebox dashboard simulation",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

@@ -1,0 +1,190 @@
+---
+# Pangolin raw TCP: public pipe hub:<proxyPort> → Newt site → localhost:8443.
+# No FQDN — clients use https://<hub-ip>:<proxyPort> with Incus mTLS.
+
+- name: List Pangolin sites
+  ansible.builtin.uri:
+    url: "{{ incus_api_base }}/org/{{ pangolin_org_id }}/sites"
+    method: GET
+    headers:
+      Authorization: "Bearer {{ pangolin_api_key }}"
+      Accept: application/json
+    status_code: [200]
+    return_content: true
+  register: incus_sites_list
+  delegate_to: localhost
+  become: false
+
+- name: Resolve Newt siteId for this worker
+  ansible.builtin.set_fact:
+    incus_matching_sites: >-
+      {{
+        (incus_sites_list.json.data.sites | default(incus_sites_list.json.data | default([])))
+        | selectattr('name', 'defined')
+        | selectattr('name', 'equalto', incus_site_name)
+        | list
+      }}
+
+- name: Require Newt site for this worker
+  ansible.builtin.assert:
+    that:
+      - incus_matching_sites | length > 0
+      - incus_matching_sites[0].siteId is defined
+    fail_msg: >-
+      No Pangolin Newt site named "{{ incus_site_name }}". Run
+      ./infra/scripts/bootstrap.sh --newt first.
+
+- name: Set siteId for Incus resource target
+  ansible.builtin.set_fact:
+    incus_site_id: "{{ incus_matching_sites[0].siteId }}"
+
+- name: List Pangolin public resources
+  ansible.builtin.uri:
+    url: "{{ incus_api_base }}/org/{{ pangolin_org_id }}/resources"
+    method: GET
+    headers:
+      Authorization: "Bearer {{ pangolin_api_key }}"
+      Accept: application/json
+    status_code: [200]
+    return_content: true
+  register: incus_resources_list
+  delegate_to: localhost
+  become: false
+
+- name: Find existing Incus raw TCP resource by name
+  ansible.builtin.set_fact:
+    incus_matching_resources: >-
+      {{
+        (incus_resources_list.json.data.resources | default(incus_resources_list.json.data | default([])))
+        | selectattr('name', 'defined')
+        | selectattr('name', 'equalto', incus_resource_name)
+        | list
+      }}
+
+# proxyPort cannot be updated via Integration API unless allow_raw_resources is set.
+# Recreate when the published hub port drifted (e.g. 8443 → 9443 to avoid Gerbil SNI).
+- name: Delete Incus raw TCP resource when proxyPort is stale
+  when:
+    - incus_matching_resources | length > 0
+    - (incus_matching_resources[0].proxyPort | default(0) | int) != (incus_proxy_port | int)
+  ansible.builtin.uri:
+    url: "{{ incus_api_base }}/resource/{{ incus_matching_resources[0].resourceId }}"
+    method: DELETE
+    headers:
+      Authorization: "Bearer {{ pangolin_api_key }}"
+      Accept: application/json
+    status_code: [200, 204]
+  register: incus_resource_delete
+  delegate_to: localhost
+  become: false
+
+- name: Clear matching resources after stale proxyPort delete
+  when:
+    - incus_resource_delete is defined
+    - incus_resource_delete is not skipped
+    - incus_resource_delete is succeeded
+  ansible.builtin.set_fact:
+    incus_matching_resources: []
+
+- name: Create Pangolin raw TCP resource for Incus API
+  when: incus_matching_resources | length == 0
+  ansible.builtin.uri:
+    url: "{{ incus_api_base }}/org/{{ pangolin_org_id }}/resource"
+    method: PUT
+    headers:
+      Authorization: "Bearer {{ pangolin_api_key }}"
+      Accept: application/json
+      Content-Type: application/json
+    body_format: json
+    body:
+      name: "{{ incus_resource_name }}"
+      http: false
+      protocol: tcp
+      proxyPort: "{{ incus_proxy_port | int }}"
+    status_code: [200, 201]
+    return_content: true
+  register: incus_resource_create
+  delegate_to: localhost
+  become: false
+
+- name: Capture resourceId from create response
+  when: >-
+    incus_resource_create is defined
+    and incus_resource_create is not skipped
+    and incus_resource_create.json is defined
+    and incus_resource_create.json.data.resourceId is defined
+  ansible.builtin.set_fact:
+    incus_resource_id: "{{ incus_resource_create.json.data.resourceId }}"
+
+- name: Capture resourceId from existing resource
+  when: incus_resource_id is not defined and incus_matching_resources | length > 0
+  ansible.builtin.set_fact:
+    incus_resource_id: "{{ incus_matching_resources[0].resourceId }}"
+
+- name: Assert Incus resourceId is set
+  ansible.builtin.assert:
+    that:
+      - incus_resource_id is defined
+      - incus_resource_id | string | length > 0
+    fail_msg: Failed to resolve Pangolin resourceId for {{ incus_resource_name }}.
+
+- name: List targets for Incus resource
+  ansible.builtin.uri:
+    url: "{{ incus_api_base }}/resource/{{ incus_resource_id }}/targets"
+    method: GET
+    headers:
+      Authorization: "Bearer {{ pangolin_api_key }}"
+      Accept: application/json
+    status_code: [200]
+    return_content: true
+  register: incus_targets_list
+  delegate_to: localhost
+  become: false
+  failed_when: false
+
+- name: Normalize Incus targets list
+  ansible.builtin.set_fact:
+    incus_existing_targets: >-
+      {{
+        (incus_targets_list.json.data.targets | default(incus_targets_list.json.data | default([])))
+        if (incus_targets_list.status is defined and incus_targets_list.status == 200)
+        else []
+      }}
+    incus_target_exists: false
+
+- name: Detect existing Incus API target for this site
+  ansible.builtin.set_fact:
+    incus_target_exists: true
+  loop: "{{ incus_existing_targets }}"
+  when:
+    - (item.ip | default('')) == 'localhost'
+    - (item.port | default(0) | int) == (incus_https_port | int)
+    - (item.siteId | default('') | string) == (incus_site_id | string)
+
+- name: Add Incus API target (localhost:8443 on Newt site)
+  when: not incus_target_exists
+  ansible.builtin.uri:
+    url: "{{ incus_api_base }}/resource/{{ incus_resource_id }}/target"
+    method: PUT
+    headers:
+      Authorization: "Bearer {{ pangolin_api_key }}"
+      Accept: application/json
+      Content-Type: application/json
+    body_format: json
+    body:
+      siteId: "{{ incus_site_id | int }}"
+      ip: localhost
+      port: "{{ incus_https_port | int }}"
+    status_code: [200, 201]
+    return_content: true
+  delegate_to: localhost
+  become: false
+
+- name: Resolve Pangolin hub public IP for endpoint metadata
+  ansible.builtin.set_fact:
+    incus_hub_ip: "{{ hostvars[groups['hubs'][0]]['ansible_host'] }}"
+  when: groups['hubs'] is defined and (groups['hubs'] | length > 0)
+
+- name: Set public Incus API endpoint
+  ansible.builtin.set_fact:
+    incus_public_endpoint: "https://{{ incus_hub_ip | default('HUB_IP') }}:{{ incus_proxy_port }}"

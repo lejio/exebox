@@ -1,0 +1,50 @@
+#cloud-config
+hostname: ${hostname}
+fqdn: ${hostname}.exebox.local
+manage_etc_hosts: true
+
+users:
+  - default
+  - name: ${admin_user}
+    groups: [sudo, adm]
+    shell: /bin/bash
+    sudo: ALL=(ALL) NOPASSWD:ALL
+    lock_passwd: true
+    ssh_authorized_keys:
+      - ${ssh_public_key}
+
+package_update: true
+package_upgrade: false
+
+packages:
+  - curl
+  - wget
+  - git
+  - jq
+  - htop
+  - unzip
+  - ca-certificates
+  - apt-transport-https
+  - gnupg
+  - ufw
+  - fail2ban
+  - chrony
+
+write_files:
+  - path: /etc/exebox/role
+    permissions: "0644"
+    content: |
+      ${role}
+  - path: /etc/exebox/hostname
+    permissions: "0644"
+    content: |
+      ${hostname}
+
+runcmd:
+  - ufw default deny incoming
+  - ufw default allow outgoing
+  - ufw allow OpenSSH
+  - ufw --force enable
+  - systemctl enable --now chrony || systemctl enable --now chronyd || true
+  - systemctl enable --now fail2ban || true
+  - echo "exebox cloud-init complete for ${hostname} role=${role}" > /var/log/exebox-cloud-init.log

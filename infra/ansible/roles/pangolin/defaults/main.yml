@@ -1,0 +1,34 @@
+---
+pangolin_install_dir: /opt/pangolin
+
+pangolin_base_domain: exebox.dev
+pangolin_dashboard_domain: pangolin.exebox.dev
+pangolin_api_domain: api.exebox.dev
+pangolin_letsencrypt_email: geneisjuan@gmail.com
+
+# Image tags — bump intentionally
+pangolin_image: docker.io/fosrl/pangolin:latest
+pangolin_gerbil_image: docker.io/fosrl/gerbil:latest
+pangolin_traefik_image: docker.io/traefik:v3.6
+pangolin_badger_version: v1.4.0
+
+pangolin_admin_user: "{{ exebox_admin_user | default('exebox') }}"
+
+# Extra host ports published on Gerbil for Pangolin raw TCP resources (Incus remotes).
+# Pre-expanded 9443–9452 so UI-added workers can allocate without Gerbil recreate.
+# Must stay in sync with roles/incus defaults incus_proxy_port_map / port range.
+# Do NOT use 8443 — Gerbil's built-in SNI proxy listens there by default.
+pangolin_raw_tcp_ports:
+  - 9443
+  - 9444
+  - 9445
+  - 9446
+  - 9447
+  - 9448
+  - 9449
+  - 9450
+  - 9451
+  - 9452
+
+# Required from inventory/group_vars/hubs/secrets.yml (gitignored)
+# pangolin_server_secret: ""

@@ -1,0 +1,30 @@
+---
+- name: Create remote cert directory on worker
+  ansible.builtin.file:
+    path: "{{ incus_client_cert_remote | dirname }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Copy Exebox webapp client certificate to worker
+  ansible.builtin.copy:
+    src: "{{ incus_client_cert }}"
+    dest: "{{ incus_client_cert_remote }}"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: List trusted Incus client certificates
+  ansible.builtin.command:
+    cmd: incus config trust list --format csv
+  register: incus_trust_list
+  changed_when: false
+
+- name: Trust Exebox webapp client certificate
+  ansible.builtin.command:
+    cmd: >-
+      incus config trust add-certificate {{ incus_client_cert_remote }}
+      --name={{ incus_trust_name }}
+  when: incus_trust_name not in incus_trust_list.stdout
+  register: incus_trust_add

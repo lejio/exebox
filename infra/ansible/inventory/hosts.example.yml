@@ -1,0 +1,5 @@
+# Placeholder until terraform apply generates hosts.yml
+all:
+  children:
+    exebox:
+      hosts: {}

@@ -1,0 +1,174 @@
+---
+- name: Require Pangolin Integration API credentials
+  ansible.builtin.assert:
+    that:
+      - pangolin_api_key is defined
+      - pangolin_api_key | length > 0
+      - pangolin_org_id is defined
+      - pangolin_org_id | length > 0
+    fail_msg: >-
+      Set pangolin_api_key and pangolin_org_id in
+      inventory/group_vars/hubs/secrets.yml (Organization → API Keys;
+      see secrets.yml.example).
+
+- name: Require supported worker arch for Newt
+  ansible.builtin.assert:
+    that:
+      - (exebox_arch | default('amd64')) in newt_arch_map
+    fail_msg: >-
+      Unsupported exebox_arch={{ exebox_arch | default('(unset)') }};
+      Newt needs amd64 or arm64.
+
+- name: Check for existing Newt credentials on host
+  ansible.builtin.stat:
+    path: "{{ newt_env_file }}"
+  register: newt_env_stat
+
+- name: Load existing Newt credentials when present
+  when: newt_env_stat.stat.exists
+  block:
+    - name: Read NEWT_ID from newt.env
+      ansible.builtin.command:
+        cmd: "grep -E '^NEWT_ID=' {{ newt_env_file }}"
+      register: newt_id_line
+      changed_when: false
+      failed_when: false
+
+    - name: Read NEWT_SECRET from newt.env
+      ansible.builtin.command:
+        cmd: "grep -E '^NEWT_SECRET=' {{ newt_env_file }}"
+      register: newt_secret_line
+      changed_when: false
+      failed_when: false
+
+    - name: Set Newt credentials from newt.env
+      ansible.builtin.set_fact:
+        newt_id: "{{ (newt_id_line.stdout | default('') | regex_replace('^NEWT_ID=', '')) if newt_id_line.rc == 0 else '' }}"
+        newt_secret: "{{ (newt_secret_line.stdout | default('') | regex_replace('^NEWT_SECRET=', '')) if newt_secret_line.rc == 0 else '' }}"
+
+- name: Provision Pangolin site via Integration API when credentials missing
+  when: >-
+    newt_id is not defined
+    or (newt_id | length == 0)
+    or newt_secret is not defined
+    or (newt_secret | length == 0)
+  block:
+    - name: List existing Pangolin sites
+      ansible.builtin.uri:
+        url: "{{ newt_api_base }}/org/{{ pangolin_org_id }}/sites"
+        method: GET
+        headers:
+          Authorization: "Bearer {{ pangolin_api_key }}"
+          Accept: application/json
+        status_code: [200]
+        return_content: true
+      register: newt_sites_list
+      delegate_to: localhost
+      become: false
+
+    - name: Find site matching this host
+      ansible.builtin.set_fact:
+        newt_matching_sites: >-
+          {{
+            (newt_sites_list.json.data.sites | default(newt_sites_list.json.data | default([])))
+            | selectattr('name', 'defined')
+            | selectattr('name', 'equalto', newt_site_name)
+            | list
+          }}
+
+    - name: Fail if site exists but local credentials are missing
+      ansible.builtin.fail:
+        msg: >-
+          Pangolin site "{{ newt_site_name }}" already exists but
+          {{ newt_env_file }} is missing or incomplete. Community Edition
+          does not return the Newt secret after create. Delete the site in
+          the dashboard (or restore newt.env), then re-run.
+      when: newt_matching_sites | length > 0
+
+    - name: Create Newt site via Integration API
+      ansible.builtin.uri:
+        url: "{{ newt_api_base }}/org/{{ pangolin_org_id }}/site"
+        method: PUT
+        headers:
+          Authorization: "Bearer {{ pangolin_api_key }}"
+          Accept: application/json
+          Content-Type: application/json
+        body_format: json
+        body:
+          name: "{{ newt_site_name }}"
+          type: newt
+        status_code: [200, 201]
+        return_content: true
+      register: newt_site_create
+      delegate_to: localhost
+      become: false
+
+    - name: Capture Newt credentials from create response
+      ansible.builtin.set_fact:
+        newt_id: "{{ newt_site_create.json.data.newtId }}"
+        newt_secret: "{{ newt_site_create.json.data.secret }}"
+
+- name: Assert Newt credentials are set
+  ansible.builtin.assert:
+    that:
+      - newt_id is defined
+      - newt_id | length > 0
+      - newt_secret is defined
+      - newt_secret | length > 0
+    fail_msg: Failed to resolve NEWT_ID / NEWT_SECRET for {{ newt_site_name }}.
+
+- name: Create Newt config directory
+  ansible.builtin.file:
+    path: "{{ newt_config_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Download Newt binary (versioned)
+  ansible.builtin.get_url:
+    url: "{{ newt_download_url }}"
+    dest: "{{ newt_install_dir }}/newt-{{ newt_version }}"
+    owner: root
+    group: root
+    mode: "0755"
+    force: false
+
+- name: Symlink Newt binary into PATH
+  ansible.builtin.file:
+    src: "{{ newt_install_dir }}/newt-{{ newt_version }}"
+    dest: "{{ newt_binary }}"
+    state: link
+    force: true
+  notify: Restart newt
+
+- name: Deploy newt.env
+  ansible.builtin.template:
+    src: newt.env.j2
+    dest: "{{ newt_env_file }}"
+    owner: root
+    group: root
+    mode: "0600"
+  notify: Restart newt
+
+- name: Deploy newt systemd unit
+  ansible.builtin.template:
+    src: newt.service.j2
+    dest: /etc/systemd/system/newt.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart newt
+
+- name: Enable and start newt
+  ansible.builtin.systemd:
+    name: newt
+    enabled: true
+    state: started
+    daemon_reload: true
+
+- name: Verify newt is active
+  ansible.builtin.command: systemctl is-active newt
+  register: newt_active
+  changed_when: false
+  failed_when: newt_active.stdout != "active"

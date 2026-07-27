@@ -1,0 +1,53 @@
+---
+# Profile used by exebox CLI for sandbox VMs/containers (disk + nic + memory limit).
+- name: Check whether exebox profile exists
+  ansible.builtin.command:
+    cmd: incus profile show {{ incus_profile_name }}
+  register: incus_profile_show
+  changed_when: false
+  failed_when: false
+
+- name: Create exebox profile
+  ansible.builtin.command:
+    cmd: incus profile create {{ incus_profile_name }}
+  when: incus_profile_show.rc != 0
+
+- name: Ensure root disk on exebox profile
+  ansible.builtin.command:
+    cmd: >-
+      incus profile device add {{ incus_profile_name }} root disk
+      path=/ pool={{ incus_storage_pool }}
+  register: incus_profile_root
+  failed_when: >-
+    incus_profile_root.rc != 0
+    and ('already exists' not in (incus_profile_root.stderr | default('')) | lower)
+    and ('The device already exists' not in (incus_profile_root.stderr | default('')))
+  changed_when: incus_profile_root.rc == 0
+
+- name: Ensure eth0 nic on exebox profile
+  ansible.builtin.command:
+    cmd: >-
+      incus profile device add {{ incus_profile_name }} eth0 nic
+      network={{ incus_bridge }} name=eth0
+  register: incus_profile_nic
+  failed_when: >-
+    incus_profile_nic.rc != 0
+    and ('already exists' not in (incus_profile_nic.stderr | default('')) | lower)
+    and ('The device already exists' not in (incus_profile_nic.stderr | default('')))
+  changed_when: incus_profile_nic.rc == 0
+
+- name: Read current limits.memory on exebox profile
+  ansible.builtin.command:
+    cmd: incus profile get {{ incus_profile_name }} limits.memory
+  register: incus_profile_memory_get
+  changed_when: false
+  failed_when: false
+
+- name: Set default sandbox memory limit on exebox profile
+  ansible.builtin.command:
+    cmd: >-
+      incus profile set {{ incus_profile_name }}
+      limits.memory={{ incus_limits_memory }}
+  when: >-
+    incus_profile_memory_get.rc != 0
+    or (incus_profile_memory_get.stdout | trim) != (incus_limits_memory | string)

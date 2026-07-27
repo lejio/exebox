@@ -1,0 +1,186 @@
+# Exebox tests
+
+Offline test catalog. Keep this file current whenever you add, change, or remove tests.
+
+## How to run
+
+```bash
+./tests/run.sh              # all suites
+./tests/run.sh scripts      # bootstrap.sh + deploy.sh unit tests
+./tests/run.sh ansible      # playbook syntax-check
+./tests/run.sh terraform    # fmt -check + validate
+./tests/run.sh web          # Incus DTO mapping (node)
+./tests/run.sh provisioner  # fleet / registry / workers-merge (node)
+./tests/run.sh cli          # Rust exebox CLI (cargo test)
+./tests/run.sh local        # local Docker simulation layout + mock Incus
+```
+
+## Prerequisites
+
+| Suite | Needs on PATH |
+|------|----------------|
+| `scripts` | `bash` only (stubs `terraform` / `ansible-playbook`) |
+| `ansible` | `ansible-playbook` (skips if missing) |
+| `terraform` | `terraform` ≥ 1.5 (skips if missing; `validate` downloads providers once) |
+| `web` | `node` ≥ 22 preferred (`--experimental-strip-types`; skips if missing) |
+| `provisioner` | `node` ≥ 22; builds `provisioner/dist` if needed |
+| `cli` | `cargo` / `rustc` (skips cargo test if missing; layout asserts still run) |
+| `local` | `bash` + `openssl`; `node` for mock Incus HTTP shape (skips if missing) |
+
+No live OCI / Contabo / Ionos / GCP / AWS / Azure calls. Terraform cloud create modules default **off**; the validate fixture keeps all `enable_*` false. Integration against real hosts remains manual via `./infra/scripts/bootstrap.sh` or `./infra/scripts/deploy.sh`. Local Docker bring-up is manual via `./local/up.sh`.
+
+## Layout
+
+```
+tests/
+  run.sh
+  lib/assert.sh
+  lib/fixture_root.sh
+  fixtures/
+    inventory/hosts.yml      # ansible syntax-check inventory
+    terraform.tfvars         # all enables false + placeholder creds
+  scripts/bootstrap/
+    test_bootstrap.sh
+  scripts/deploy/
+    test_deploy.sh
+  ansible/
+    test_syntax.sh
+  terraform/
+    test_validate.sh
+  web/
+    test_web.sh
+    test_incus_map.mts
+    test_arch.mts
+  provisioner/
+    test_provisioner.sh
+    test_provisioner.mjs
+  cli/
+    test_cli.sh
+  local/
+    test_local.sh
+    test_mock_incus_shape.mjs
+    gen_temp_certs.mjs
+```
+
+## Catalog
+
+### `scripts` — `tests/scripts/bootstrap/test_bootstrap.sh`
+
+Protects [`infra/scripts/bootstrap.sh`](infra/scripts/bootstrap.sh). Uses `EXEBOX_ROOT` fixture trees and PATH stubs (never touches real `terraform.tfvars` / secrets).
+
+| Test | What it asserts |
+|------|-----------------|
+| `test_help_exits_0` | `--help` exits 0 and prints usage |
+| `test_missing_tfvars_plan` | TF modes exit 1 when `terraform.tfvars` is missing; terraform stub not invoked |
+| `test_ansible_only_missing_inventory` | `--ansible-only` exits 1 without inventory |
+| `test_pangolin_missing_secrets` | `--pangolin` exits 1 without `group_vars/hubs/secrets.yml` |
+| `test_plan_invokes_terraform_plan` | `--plan` runs `init` + `plan` only (no ansible) |
+| `test_tf_only_invokes_apply` | `--tf-only` runs `apply -auto-approve` only |
+| `test_ansible_only_invokes_site` | `--ansible-only` runs `site.yml` only |
+| `test_pangolin_invokes_pangolin_playbook` | `--pangolin` runs `pangolin.yml` |
+| `test_newt_missing_secrets` | `--newt` exits 1 without `secrets.yml` |
+| `test_newt_missing_api_key` | `--newt` exits 1 when secrets lack `pangolin_api_key` |
+| `test_newt_invokes_newt_playbook` | `--newt` runs `newt.yml` when API secrets present |
+| `test_incus_missing_secrets` | `--incus` exits 1 without `secrets.yml` |
+| `test_incus_missing_api_key` | `--incus` exits 1 when secrets lack `pangolin_api_key` |
+| `test_incus_invokes_incus_playbook` | `--incus` runs `incus.yml` when API secrets present |
+| `test_dashboard_missing_secrets` | `--dashboard` exits 1 without `secrets.yml` |
+| `test_dashboard_missing_api_key` | `--dashboard` exits 1 when secrets lack `pangolin_api_key` |
+| `test_dashboard_missing_incus_cert` | `--dashboard` exits 1 without Incus client cert/key |
+| `test_dashboard_invokes_exebox_web_playbook` | `--dashboard` runs `exebox_web.yml` when secrets + cert present |
+| `test_default_runs_tf_then_ansible` | default mode runs apply then `site.yml` |
+| `test_extra_args_forwarded_to_terraform` | args after `--` are passed to terraform |
+
+Also covers bash 3.2 + `set -u` empty `TF_ARGS` handling (macOS `/bin/bash`).
+
+### `scripts` — `tests/scripts/deploy/test_deploy.sh`
+
+Protects [`infra/scripts/deploy.sh`](infra/scripts/deploy.sh) (full-stack wrapper over `bootstrap.sh`). Same `EXEBOX_ROOT` + PATH stub approach.
+
+| Test | What it asserts |
+|------|-----------------|
+| `test_help_exits_0` | `--help` exits 0 and prints usage |
+| `test_bad_from_exits_1` | unknown `--from` stage exits 1 |
+| `test_yes_fails_without_api_secrets` | `--yes` runs through Pangolin then exits 1 without API key; does not run Newt |
+| `test_full_deploy_invokes_all_stages` | `--yes` with secrets + cert runs site → pangolin → newt → incus → dashboard in order |
+| `test_from_newt_skips_earlier_stages` | `--from newt` skips terraform / site / pangolin |
+| `test_extra_args_forwarded_on_site_stage` | args after `--` reach terraform on the site stage |
+
+### `ansible` — `tests/ansible/test_syntax.sh`
+
+| Test | What it asserts |
+|------|-----------------|
+| `test_site_syntax` | `playbooks/site.yml` passes `--syntax-check` against fixture inventory |
+| `test_pangolin_syntax` | `playbooks/pangolin.yml` passes `--syntax-check` against fixture inventory |
+| `test_newt_syntax` | `playbooks/newt.yml` passes `--syntax-check` against fixture inventory |
+| `test_incus_syntax` | `playbooks/incus.yml` passes `--syntax-check` against fixture inventory |
+| `test_exebox_web_syntax` | `playbooks/exebox_web.yml` passes `--syntax-check` against fixture inventory |
+| `test_pangolin_integration_api_templates` | Pangolin templates enable Integration API and route `api` host → port 3003 |
+| `test_incus_preseed_template` | Incus preseed listens on `127.0.0.1:8443` with `dir` pool |
+| `test_incus_cli_prep` | Incus role adds `images:` remote, `exebox` profile with `limits.memory=1GiB` (no `limits.cpu`), `ssh_jump` metadata for CLI |
+| `test_incus_pool_agent` | Warm-pool defaults (`incus_pool_*`, `incus_operator_pubkey*`), `pool.yml` + agent/service/timer + operator_pubkey task; `pool-agent.py --self-test` capacity math + warming reclaim / operator_pubkey parse / no guest apt openssh |
+| `test_pangolin_raw_tcp_ports_template` | Gerbil compose publishes Incus raw TCP ports `9443`–`9452` (not `8443`); Traefik has `tcp-<port>` entrypoints |
+| `test_exebox_web_defaults` | Dashboard defaults: port 3080, subdomain `app`, Docker on `pangolin` network, fleet merge + worker-settings + compute-groups + mail paths + provisioner socket; Pangolin env in web.env; role-based SSO grant; `disable_user_create_org: true`; creates local Pangolin site |
+| `test_exebox_provisioner_role` | `exebox_provisioner` defaults (SQLite `db_path`, worker-settings/compute-groups migration paths, mail, `EXEBOX_DB_PATH` in env template) + playbook syntax-check |
+
+Fixture inventory: [`tests/fixtures/inventory/hosts.yml`](tests/fixtures/inventory/hosts.yml) (worker + hub groups). Does not converge roles on live hosts.
+
+### `terraform` — `tests/terraform/test_validate.sh`
+
+| Test | What it asserts |
+|------|-----------------|
+| `test_fmt_check` | all `infra/terraform/**/*.tf` are `terraform fmt`-clean (ignores local `.tfvars`) |
+| `test_validate` | `terraform init -backend=false` + `validate` with [`tests/fixtures/terraform.tfvars`](tests/fixtures/terraform.tfvars) (all cloud enables false) |
+
+No `apply`. Work dir is a temp copy so the real tree is not polluted.
+
+### `web` — `tests/web/test_web.sh`
+
+| Test | What it asserts |
+|------|-----------------|
+| `test_incus_map` | `map.ts` DTO helpers (memory/disk ratios, `diskFromPoolResources`, worker/env mapping + alias/`instanceId`/`startedAt`/`formatUptime`, `isAssignableEnvironment` / registry filter by instance id, filters warm-pool instances, `poolTotals` skips disabled, label/notes, formatters) via `node --experimental-strip-types` |
+| `test_arch_labels` | `arch.ts` maps `amd64`/`arm64` to display labels `x86` / `ARM` |
+| `test_group_filter` | `groups/filter.ts` filters workers/environments by all / ungrouped / group id |
+| `test_mail_template` | Exebox invite email subject/HTML/text include Accept invitation + invite link |
+| `test_agent_api` | Agent API helpers: Bearer auth accept/reject/503, reserved aliases, warm claim PATCH config, placement prefer-warm/kvm→vm, exec body + record-output shape, netalloc, OpenAPI paths |
+| `test_brand_assets` | Light/dark logo SVGs exist; tab `icon.svg` matches light-mode (black) mark; full-height sidebar (`h-svh`) with collapse in header and theme at bottom; collapsed nav icons centered in square hit targets; shadcn Textarea + mail Select; routes (machines/environments/groups/members/activity/mail); metrics history + events APIs; Edit worker modal + PATCH route present; environment purge UI + DELETE/purge API routes; Agent API `/api/v1` routes + auth + Pangolin agent resource tasks |
+
+### `provisioner` — `tests/provisioner/test_provisioner.sh`
+
+| Test | What it asserts |
+|------|-----------------|
+| `test_provisioner_units` | Port allocator skips reserved 9443–9445; fleet save/load + inventory YAML; workers JSON merge preserves existing; worker-settings patch/clear + `groupId`; compute-groups CRUD; mail.json save/redact; removeHost + removeWorkerEntry frees port; registry lists all v1 adapters; unknown provider rejected; custom/bare_metal resolve; create adapters dry-run; SQLite open/WAL schema; groups + worker-settings DB round-trip; metrics insert/history/prune; audit events; **environments upsert/reconcile with `instanceId` (scoped + full)/delete**; one-time JSON → DB migration (`tests/provisioner/test_provisioner.mjs` against `provisioner/dist`) |
+
+### `cli` — `tests/cli/test_cli.sh`
+
+| Test | What it asserts |
+|------|-----------------|
+| `test_cli_crate_layout` | `cli/Cargo.toml` + `src/main.rs` exist; package name `exebox` |
+| `test_cli_agents_doc` | `.agents/CLI/OVERVIEW.md` documents ProxyCommand SSH, container fallback, 1GiB RAM + shared CPU, `execute` / `Executing`+`Finished` status, `exebox/base/` aliases, ephemeral, warm pool / `ssh_ready` / parallel discovery; `.agents/INCUS/POOL.md` exists with `operator_pubkey` |
+| `test_cli_execute_bases_layout` | `execute`/`save`/`bases`/`guest_exec`/`base_alias` modules exist; main wires subcommands; client has local image + ephemeral; `wait_ready` tolerates first-boot `Stopped`; execute uses `ephemeral: false`; execute status (`Executing on` / `Finished`) + ssh `-q`; `up` has `--from` |
+| `test_cli_warm_pool_bits` | `capacity`/`pool`/`resolve`/`discover` modules; `up` + ephemeral `execute` claim warm (`claim_warm`) without rename + `ebx-` cold create; shared parallel `discover_worker` (`JoinSet`); `ssh_ready` / `guest_ipv4` / inject-once / detached pool kick; `warm-`/`ebx-` reserved; pool agent creates `ebx-` + `ssh_ready` |
+| `test_incus_cli_ansible_bits` | Incus role has `images` remote, `exebox` profile `limits.memory=1GiB`, CLI create sets same; `ssh_jump` metadata |
+| `test_cli_unit` | `cargo test` — name/SSH/placement/`instance_type_for`/warm prefer + capacity/pool markers/`ssh_ready`/alias resolve/guest authorized_keys + inject-once + unlock verify/`lock_passwd: false`/init parse/`create_instance_body` memory + alias vs id / local/ephemeral/base alias/guest_exec quoting; shell asserts first-boot `Stopped` tolerance |
+
+### `local` — `tests/local/test_local.sh`
+
+Protects [`local/`](local/) Docker simulation (mock Incus + optional Pangolin hub). Does **not** require Docker for CI/offline asserts.
+
+| Test | What it asserts |
+|------|-----------------|
+| `test_layout` | Required scripts, compose, mock-incus, pangolin configs, `.agents/LOCAL` exist |
+| `test_compose_services` | 3 mocks + `exebox-web`; hub profile uses real Pangolin images; no Let's Encrypt; `:3000→3080` |
+| `test_workers_json` | Docker DNS endpoints vs host-published `18443`–`18445` |
+| `test_pangolin_local_tls` | File TLS certs, `app.exebox.local` → `exebox-web:3080`, example secret placeholder |
+| `test_mock_incus_routes` | Mock implements dashboard GETs + instance DELETE + mTLS flags |
+| `test_gen_certs` | `gen-certs.sh --force` writes CA/client/server PEMs; idempotent without `--force` |
+| `test_mock_incus_http_shape` | Live mock process returns Incus envelopes for resources/pools/instances/state; stop+delete removes an instance; rejects missing client cert |
+
+## Convention (agents and humans)
+
+When you change code:
+
+1. Add or update the matching suite under `tests/`.
+2. Update this catalog (table rows + layout if needed).
+3. Update `.agents/*` docs for the area you touched.
+4. Prefer offline tests; do not require cloud credentials to pass `./tests/run.sh`.

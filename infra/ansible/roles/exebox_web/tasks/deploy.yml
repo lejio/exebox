@@ -1,0 +1,80 @@
+---
+# Clean up messy deploy tar logic — always rebuild archive
+- name: Ensure Exebox web install directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ exebox_web_user }}"
+    group: "{{ exebox_web_user }}"
+    mode: "0755"
+  loop:
+    - /opt/exebox
+    - "{{ exebox_web_install_dir }}"
+
+- name: Build web source archive on control node
+  ansible.builtin.command:
+    cmd: >-
+      tar -C {{ exebox_web_src_dir }}
+      --exclude=node_modules
+      --exclude=.next
+      --exclude=.git
+      -czf {{ playbook_dir }}/.exebox-web-src.tgz
+      .
+  delegate_to: localhost
+  become: false
+  changed_when: true
+
+- name: Upload web source archive
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/.exebox-web-src.tgz"
+    dest: /tmp/exebox-web-src.tgz
+    mode: "0644"
+
+- name: Empty install dir before extract (keep caches)
+  ansible.builtin.shell:
+    cmd: "find {{ exebox_web_install_dir }} -mindepth 1 -maxdepth 1 ! -name node_modules ! -name .next -exec rm -rf {} + || true"
+  args:
+    executable: /bin/bash
+  changed_when: true
+
+- name: Extract web source on hub
+  ansible.builtin.unarchive:
+    src: /tmp/exebox-web-src.tgz
+    dest: "{{ exebox_web_install_dir }}"
+    remote_src: true
+    owner: "{{ exebox_web_user }}"
+    group: "{{ exebox_web_user }}"
+
+- name: Remove temporary archive on hub
+  ansible.builtin.file:
+    path: /tmp/exebox-web-src.tgz
+    state: absent
+
+- name: Remove temporary archive on control node
+  ansible.builtin.file:
+    path: "{{ playbook_dir }}/.exebox-web-src.tgz"
+    state: absent
+  delegate_to: localhost
+  become: false
+
+- name: Install npm dependencies
+  ansible.builtin.command:
+    cmd: npm ci
+    chdir: "{{ exebox_web_install_dir }}"
+  become: true
+  become_user: "{{ exebox_web_user }}"
+  environment:
+    HOME: "/home/{{ exebox_web_user }}"
+  changed_when: true
+
+- name: Build Next.js production bundle
+  ansible.builtin.command:
+    cmd: npm run build
+    chdir: "{{ exebox_web_install_dir }}"
+  become: true
+  become_user: "{{ exebox_web_user }}"
+  environment:
+    NODE_ENV: production
+    HOME: "/home/{{ exebox_web_user }}"
+  changed_when: true
+  notify: Restart exebox-web

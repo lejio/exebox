@@ -1,0 +1,29 @@
+name: exebox
+services:
+  exebox-web:
+    image: {{ exebox_web_node_image }}
+    container_name: {{ exebox_web_container_name }}
+    restart: unless-stopped
+    working_dir: /app
+    command: ["npm", "run", "start", "--", "--port", "{{ exebox_web_port }}", "--hostname", "0.0.0.0"]
+    env_file:
+      - {{ exebox_web_env_file }}
+    environment:
+      NODE_ENV: production
+      PORT: "{{ exebox_web_port }}"
+      HOSTNAME: "0.0.0.0"
+    volumes:
+      - {{ exebox_web_install_dir }}:/app:ro
+      - {{ exebox_web_incus_client_dir }}:{{ exebox_web_incus_client_dir }}:ro
+      - /etc/exebox/incus-workers.json:/etc/exebox/incus-workers.json:ro
+      - {{ exebox_web_agent_api_keys_file }}:{{ exebox_web_agent_api_keys_file }}:ro
+      - {{ exebox_web_worker_settings_json }}:{{ exebox_web_worker_settings_json }}:ro
+      - {{ exebox_web_fleet_hosts_json }}:{{ exebox_web_fleet_hosts_json }}:ro
+      - {{ exebox_web_provisioner_sock }}:{{ exebox_web_provisioner_sock }}
+    networks:
+      - pangolin
+
+networks:
+  pangolin:
+    external: true
+    name: {{ exebox_web_docker_network }}

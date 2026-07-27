@@ -1,0 +1,107 @@
+http:
+  middlewares:
+    badger:
+      plugin:
+        badger:
+          disableForwardAuth: true
+    redirect-to-https:
+      redirectScheme:
+        scheme: https
+    # Bare https://api.exebox.dev/ has no root route; send browsers to Swagger.
+    int-api-root-to-docs:
+      redirectRegex:
+        regex: "^https://{{ pangolin_api_domain }}/?$"
+        replacement: "https://{{ pangolin_api_domain }}/v1/docs/"
+        permanent: false
+
+  routers:
+    main-app-router-redirect:
+      rule: "Host(`{{ pangolin_dashboard_domain }}`)"
+      service: next-service
+      entryPoints:
+        - web
+      middlewares:
+        - redirect-to-https
+        - badger
+
+    next-router:
+      rule: "Host(`{{ pangolin_dashboard_domain }}`) && !PathPrefix(`/api/v1`)"
+      service: next-service
+      entryPoints:
+        - websecure
+      middlewares:
+        - badger
+      tls:
+        certResolver: letsencrypt
+
+    api-router:
+      rule: "Host(`{{ pangolin_dashboard_domain }}`) && PathPrefix(`/api/v1`)"
+      service: api-service
+      entryPoints:
+        - websecure
+      middlewares:
+        - badger
+      tls:
+        certResolver: letsencrypt
+
+    ws-router:
+      rule: "Host(`{{ pangolin_dashboard_domain }}`)"
+      service: api-service
+      entryPoints:
+        - websecure
+      middlewares:
+        - badger
+      tls:
+        certResolver: letsencrypt
+
+    # Integration API (Bearer keys) — https://docs.pangolin.net/self-host/advanced/integration-api
+    int-api-router-redirect:
+      rule: "Host(`{{ pangolin_api_domain }}`)"
+      service: int-api-service
+      entryPoints:
+        - web
+      middlewares:
+        - redirect-to-https
+
+    int-api-root-router:
+      rule: "Host(`{{ pangolin_api_domain }}`) && Path(`/`)"
+      service: int-api-service
+      entryPoints:
+        - websecure
+      middlewares:
+        - int-api-root-to-docs
+      tls:
+        certResolver: letsencrypt
+
+    int-api-router:
+      rule: "Host(`{{ pangolin_api_domain }}`)"
+      service: int-api-service
+      entryPoints:
+        - websecure
+      tls:
+        certResolver: letsencrypt
+
+  services:
+    next-service:
+      loadBalancer:
+        servers:
+          - url: "http://pangolin:3002"
+
+    api-service:
+      loadBalancer:
+        servers:
+          - url: "http://pangolin:3000"
+
+    int-api-service:
+      loadBalancer:
+        servers:
+          - url: "http://pangolin:3003"
+
+tcp:
+  serversTransports:
+    pp-transport-v1:
+      proxyProtocol:
+        version: 1
+    pp-transport-v2:
+      proxyProtocol:
+        version: 2

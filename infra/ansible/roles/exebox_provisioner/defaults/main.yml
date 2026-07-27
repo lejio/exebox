@@ -1,0 +1,26 @@
+---
+# Hub-side exebox-provisioner (Unix socket job runner for Add Server)
+
+exebox_provisioner_install_dir: /opt/exebox/provisioner
+exebox_provisioner_config_dir: /etc/exebox/provisioner
+exebox_provisioner_providers_dir: "{{ exebox_provisioner_config_dir }}/providers"
+exebox_provisioner_ssh_dir: "{{ exebox_provisioner_config_dir }}/ssh"
+exebox_provisioner_jobs_dir: /var/lib/exebox/provisioner/jobs
+exebox_provisioner_db_path: /var/lib/exebox/exebox.db
+exebox_provisioner_sock_dir: /run/exebox
+exebox_provisioner_sock: "{{ exebox_provisioner_sock_dir }}/provisioner.sock"
+exebox_provisioner_fleet_dir: /etc/exebox/fleet
+exebox_provisioner_fleet_json: "{{ exebox_provisioner_fleet_dir }}/hosts.json"
+exebox_provisioner_fleet_inventory: "{{ exebox_provisioner_fleet_dir }}/hosts.yml"
+exebox_provisioner_workers_json: /etc/exebox/incus-workers.json
+exebox_provisioner_worker_settings_json: /etc/exebox/worker-settings.json
+exebox_provisioner_compute_groups_json: /etc/exebox/compute-groups.json
+exebox_provisioner_mail_json: /etc/exebox/mail.json
+exebox_provisioner_ansible_dir: /opt/exebox/ansible
+exebox_provisioner_user: "{{ exebox_admin_user | default('exebox') }}"
+exebox_provisioner_node_major: "22"
+exebox_provisioner_src_dir: "{{ playbook_dir }}/../../../provisioner"
+exebox_provisioner_service: exebox-provisioner
+exebox_provisioner_incus_endpoint_host: gerbil
+exebox_provisioner_proxy_port_min: 9443
+exebox_provisioner_proxy_port_max: 9452

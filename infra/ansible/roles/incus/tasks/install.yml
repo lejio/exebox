@@ -1,0 +1,40 @@
+---
+- name: Ensure apt keyrings directory exists
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    mode: "0755"
+
+- name: Download Zabbly apt GPG key
+  ansible.builtin.get_url:
+    url: "{{ incus_zabbly_key_url }}"
+    dest: "{{ incus_zabbly_key_path }}"
+    mode: "0644"
+    force: false
+
+- name: Deploy Zabbly Incus stable apt source
+  ansible.builtin.template:
+    src: zabbly-incus-stable.sources.j2
+    dest: "{{ incus_zabbly_sources_path }}"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Install Incus from Zabbly
+  ansible.builtin.apt:
+    name:
+      - incus
+    state: present
+    update_cache: true
+
+- name: Ensure Incus service is enabled and started
+  ansible.builtin.service:
+    name: incus
+    enabled: true
+    state: started
+
+- name: Add admin user to incus-admin group
+  ansible.builtin.user:
+    name: "{{ exebox_admin_user | default('exebox') }}"
+    groups: incus-admin
+    append: true

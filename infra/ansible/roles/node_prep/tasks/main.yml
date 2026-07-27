@@ -1,0 +1,35 @@
+---
+- name: Detect KVM device
+  ansible.builtin.stat:
+    path: /dev/kvm
+  register: exebox_kvm
+
+- name: Record KVM availability
+  ansible.builtin.copy:
+    dest: /etc/exebox/kvm
+    content: "{{ 'yes' if exebox_kvm.stat.exists else 'no' }}\n"
+    mode: "0644"
+
+- name: Check CPU virt flags
+  ansible.builtin.shell: |
+    set -e
+    if grep -qE 'svm|vmx' /proc/cpuinfo; then echo yes; else echo no; fi
+  args:
+    executable: /bin/bash
+  register: exebox_virt_flags
+  changed_when: false
+
+- name: Record virt flags
+  ansible.builtin.copy:
+    dest: /etc/exebox/virt_flags
+    content: "{{ exebox_virt_flags.stdout }}\n"
+    mode: "0644"
+
+- name: Print node prep summary
+  ansible.builtin.debug:
+    msg: >-
+      host={{ inventory_hostname }}
+      role={{ exebox_role | default('unknown') }}
+      arch={{ exebox_arch | default(ansible_architecture) }}
+      kvm={{ 'yes' if exebox_kvm.stat.exists else 'no' }}
+      virt_flags={{ exebox_virt_flags.stdout }}

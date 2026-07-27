@@ -1,0 +1,20 @@
+[
+  {
+    "name": "exebox-contabo",
+    "endpoint": "https://127.0.0.1:18443",
+    "provider": "contabo",
+    "arch": "amd64"
+  },
+  {
+    "name": "exebox-oci-a",
+    "endpoint": "https://127.0.0.1:18444",
+    "provider": "oci",
+    "arch": "arm64"
+  },
+  {
+    "name": "exebox-oci-b",
+    "endpoint": "https://127.0.0.1:18445",
+    "provider": "oci",
+    "arch": "arm64"
+  }
+]

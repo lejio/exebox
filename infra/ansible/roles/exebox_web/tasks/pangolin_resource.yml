@@ -1,0 +1,372 @@
+---
+# Pangolin HTTP resource: app.exebox.dev → hub Next.js (via docker0 / local site).
+
+- name: List Pangolin domains
+  ansible.builtin.uri:
+    url: "{{ exebox_web_api_base }}/org/{{ pangolin_org_id }}/domains"
+    method: GET
+    headers:
+      Authorization: "Bearer {{ pangolin_api_key }}"
+      Accept: application/json
+    status_code: [200]
+    return_content: true
+  register: exebox_web_domains_list
+  delegate_to: localhost
+  become: false
+
+- name: Resolve domainId for base domain
+  ansible.builtin.set_fact:
+    exebox_web_matching_domains: >-
+      {{
+        (exebox_web_domains_list.json.data.domains | default(exebox_web_domains_list.json.data | default([])))
+        | selectattr('baseDomain', 'defined')
+        | selectattr('baseDomain', 'equalto', exebox_web_base_domain)
+        | list
+      }}
+
+- name: Assert domain exists
+  ansible.builtin.assert:
+    that:
+      - exebox_web_matching_domains | length > 0
+      - exebox_web_matching_domains[0].domainId is defined
+    fail_msg: >-
+      No Pangolin domain "{{ exebox_web_base_domain }}". Create it in the
+      Pangolin dashboard first.
+
+- name: Set domainId
+  ansible.builtin.set_fact:
+    exebox_web_domain_id: "{{ exebox_web_matching_domains[0].domainId }}"
+
+- name: List Pangolin sites
+  ansible.builtin.uri:
+    url: "{{ exebox_web_api_base }}/org/{{ pangolin_org_id }}/sites"
+    method: GET
+    headers:
+      Authorization: "Bearer {{ pangolin_api_key }}"
+      Accept: application/json
+    status_code: [200]
+    return_content: true
+  register: exebox_web_sites_list
+  delegate_to: localhost
+  become: false
+
+- name: Normalize sites list
+  ansible.builtin.set_fact:
+    exebox_web_sites: >-
+      {{
+        exebox_web_sites_list.json.data.sites
+        | default(exebox_web_sites_list.json.data | default([]))
+      }}
+
+- name: Prefer local site for hub target
+  when: exebox_web_prefer_local_site | bool
+  ansible.builtin.set_fact:
+    exebox_web_local_sites: >-
+      {{
+        exebox_web_sites
+        | selectattr('type', 'defined')
+        | selectattr('type', 'equalto', 'local')
+        | list
+      }}
+
+- name: Fall back to hub-named site
+  ansible.builtin.set_fact:
+    exebox_web_hub_sites: >-
+      {{
+        exebox_web_sites
+        | selectattr('name', 'defined')
+        | selectattr('name', 'equalto', inventory_hostname)
+        | list
+      }}
+    exebox_web_local_sites: "{{ exebox_web_local_sites | default([]) }}"
+
+- name: Resolve siteId for dashboard target
+  ansible.builtin.set_fact:
+    exebox_web_site_id: >-
+      {{
+        (exebox_web_local_sites[0].siteId
+          if (exebox_web_local_sites | length > 0)
+          else (exebox_web_hub_sites[0].siteId
+            if (exebox_web_hub_sites | length > 0)
+            else ''))
+      }}
+
+- name: Create Pangolin local site for hub when missing
+  when: exebox_web_site_id | string | length == 0
+  ansible.builtin.uri:
+    url: "{{ exebox_web_api_base }}/org/{{ pangolin_org_id }}/site"
+    method: PUT
+    headers:
+      Authorization: "Bearer {{ pangolin_api_key }}"
+      Accept: application/json
+      Content-Type: application/json
+    body_format: json
+    body:
+      name: "{{ exebox_web_local_site_name }}"
+      type: local
+    status_code: [200, 201]
+    return_content: true
+  register: exebox_web_local_site_create
+  delegate_to: localhost
+  become: false
+
+- name: Capture siteId from local site create
+  when: >-
+    exebox_web_local_site_create is defined
+    and exebox_web_local_site_create is not skipped
+    and exebox_web_local_site_create.json is defined
+    and exebox_web_local_site_create.json.data.siteId is defined
+  ansible.builtin.set_fact:
+    exebox_web_site_id: "{{ exebox_web_local_site_create.json.data.siteId }}"
+
+- name: Assert siteId for dashboard target
+  ansible.builtin.assert:
+    that:
+      - exebox_web_site_id | string | length > 0
+    fail_msg: >-
+      Failed to resolve or create a Pangolin local site for the hub dashboard target.
+
+- name: List Pangolin public resources
+  ansible.builtin.uri:
+    url: "{{ exebox_web_api_base }}/org/{{ pangolin_org_id }}/resources"
+    method: GET
+    headers:
+      Authorization: "Bearer {{ pangolin_api_key }}"
+      Accept: application/json
+    status_code: [200]
+    return_content: true
+  register: exebox_web_resources_list
+  delegate_to: localhost
+  become: false
+
+- name: Find existing dashboard resource
+  ansible.builtin.set_fact:
+    exebox_web_matching_resources: >-
+      {{
+        (exebox_web_resources_list.json.data.resources | default(exebox_web_resources_list.json.data | default([])))
+        | selectattr('name', 'defined')
+        | selectattr('name', 'equalto', exebox_web_resource_name)
+        | list
+      }}
+
+- name: Create Pangolin HTTP resource for app subdomain
+  when: exebox_web_matching_resources | length == 0
+  ansible.builtin.uri:
+    url: "{{ exebox_web_api_base }}/org/{{ pangolin_org_id }}/resource"
+    method: PUT
+    headers:
+      Authorization: "Bearer {{ pangolin_api_key }}"
+      Accept: application/json
+      Content-Type: application/json
+    body_format: json
+    body:
+      name: "{{ exebox_web_resource_name }}"
+      http: true
+      subdomain: "{{ exebox_web_subdomain }}"
+      domainId: "{{ exebox_web_domain_id }}"
+      protocol: tcp
+    status_code: [200, 201]
+    return_content: true
+  register: exebox_web_resource_create
+  delegate_to: localhost
+  become: false
+
+- name: Capture resourceId from create
+  when: >-
+    exebox_web_resource_create is defined
+    and exebox_web_resource_create is not skipped
+    and exebox_web_resource_create.json is defined
+    and exebox_web_resource_create.json.data.resourceId is defined
+  ansible.builtin.set_fact:
+    exebox_web_resource_id: "{{ exebox_web_resource_create.json.data.resourceId }}"
+
+- name: Capture resourceId from existing
+  when: exebox_web_resource_id is not defined and exebox_web_matching_resources | length > 0
+  ansible.builtin.set_fact:
+    exebox_web_resource_id: "{{ exebox_web_matching_resources[0].resourceId }}"
+
+- name: Assert resourceId
+  ansible.builtin.assert:
+    that:
+      - exebox_web_resource_id is defined
+      - exebox_web_resource_id | string | length > 0
+    fail_msg: Failed to resolve Pangolin resourceId for {{ exebox_web_resource_name }}.
+
+- name: List targets for dashboard resource
+  ansible.builtin.uri:
+    url: "{{ exebox_web_api_base }}/resource/{{ exebox_web_resource_id }}/targets"
+    method: GET
+    headers:
+      Authorization: "Bearer {{ pangolin_api_key }}"
+      Accept: application/json
+    status_code: [200]
+    return_content: true
+  register: exebox_web_targets_list
+  delegate_to: localhost
+  become: false
+  failed_when: false
+
+- name: Normalize targets
+  ansible.builtin.set_fact:
+    exebox_web_existing_targets: >-
+      {{
+        (exebox_web_targets_list.json.data.targets | default(exebox_web_targets_list.json.data | default([])))
+        if (exebox_web_targets_list.status is defined and exebox_web_targets_list.status == 200)
+        else []
+      }}
+    exebox_web_target_exists: false
+    exebox_web_target_id: ""
+    exebox_web_target_needs_update: false
+
+- name: Detect existing dashboard target for this site/port
+  ansible.builtin.set_fact:
+    exebox_web_target_exists: true
+    exebox_web_target_id: "{{ item.targetId }}"
+    exebox_web_target_needs_update: "{{ (item.ip | default('') | string) != (exebox_web_target_ip | string) or (item.port | default(0) | int) != (exebox_web_port | int) }}"
+  loop: "{{ exebox_web_existing_targets }}"
+  when: >-
+    (item.siteId | default('') | string) == (exebox_web_site_id | string)
+    and (
+      (item.port | default(0) | int) == (exebox_web_port | int)
+      or (item.ip | default('')) in ['172.17.0.1', '127.0.0.1', 'localhost', 'exebox-web']
+    )
+
+- name: Update dashboard HTTP target to Docker DNS name
+  when:
+    - exebox_web_target_exists | bool
+    - exebox_web_target_needs_update | bool
+    - exebox_web_target_id | string | length > 0
+  ansible.builtin.uri:
+    url: "{{ exebox_web_api_base }}/target/{{ exebox_web_target_id }}"
+    method: POST
+    headers:
+      Authorization: "Bearer {{ pangolin_api_key }}"
+      Accept: application/json
+      Content-Type: application/json
+    body_format: json
+    body:
+      siteId: "{{ exebox_web_site_id | int }}"
+      ip: "{{ exebox_web_target_ip }}"
+      port: "{{ exebox_web_port | int }}"
+      method: http
+    status_code: [200, 201]
+    return_content: true
+  delegate_to: localhost
+  become: false
+
+- name: Add dashboard HTTP target
+  when: not exebox_web_target_exists
+  ansible.builtin.uri:
+    url: "{{ exebox_web_api_base }}/resource/{{ exebox_web_resource_id }}/target"
+    method: PUT
+    headers:
+      Authorization: "Bearer {{ pangolin_api_key }}"
+      Accept: application/json
+      Content-Type: application/json
+    body_format: json
+    body:
+      siteId: "{{ exebox_web_site_id | int }}"
+      ip: "{{ exebox_web_target_ip }}"
+      port: "{{ exebox_web_port | int }}"
+      method: http
+    status_code: [200, 201]
+    return_content: true
+  delegate_to: localhost
+  become: false
+
+- name: List org users for SSO auth wall
+  ansible.builtin.uri:
+    url: "{{ exebox_web_api_base }}/org/{{ pangolin_org_id }}/users"
+    method: GET
+    headers:
+      Authorization: "Bearer {{ pangolin_api_key }}"
+      Accept: application/json
+    status_code: [200]
+    return_content: true
+  register: exebox_web_users_list
+  delegate_to: localhost
+  become: false
+
+- name: Normalize org users
+  ansible.builtin.set_fact:
+    exebox_web_users: >-
+      {{
+        exebox_web_users_list.json.data.users
+        | default(exebox_web_users_list.json.data | default([]))
+      }}
+
+- name: List org roles for dashboard SSO
+  ansible.builtin.uri:
+    url: "{{ exebox_web_api_base }}/org/{{ pangolin_org_id }}/roles"
+    method: GET
+    headers:
+      Authorization: "Bearer {{ pangolin_api_key }}"
+      Accept: application/json
+    status_code: [200]
+    return_content: true
+  register: exebox_web_roles_list
+  delegate_to: localhost
+  become: false
+
+- name: Normalize org roles
+  ansible.builtin.set_fact:
+    exebox_web_roles: >-
+      {{
+        exebox_web_roles_list.json.data.roles
+        | default(exebox_web_roles_list.json.data | default([]))
+      }}
+
+- name: Pick Member (or first non-admin) role for dashboard resource
+  ansible.builtin.set_fact:
+    exebox_web_sso_role_id: "{{ item.roleId | default(item.id) }}"
+  loop: "{{ exebox_web_roles }}"
+  when:
+    - exebox_web_sso_role_id is not defined
+    - (item.name | default('') | lower) == 'member'
+    - not (item.isAdmin | default(false) | bool)
+
+- name: Fallback SSO role — first non-admin role
+  ansible.builtin.set_fact:
+    exebox_web_sso_role_id: "{{ item.roleId | default(item.id) }}"
+  loop: "{{ exebox_web_roles }}"
+  when:
+    - exebox_web_sso_role_id is not defined
+    - not (item.isAdmin | default(false) | bool)
+    - (item.roleId | default(item.id | default(''))) | string | length > 0
+
+- name: Grant Member role access to dashboard (SSO wall for invitees)
+  when: exebox_web_sso_role_id is defined and (exebox_web_sso_role_id | string | length > 0)
+  ansible.builtin.uri:
+    url: "{{ exebox_web_api_base }}/resource/{{ exebox_web_resource_id }}/roles/add"
+    method: POST
+    headers:
+      Authorization: "Bearer {{ pangolin_api_key }}"
+      Accept: application/json
+      Content-Type: application/json
+    body_format: json
+    body:
+      roleId: "{{ exebox_web_sso_role_id | int }}"
+    status_code: [200, 201, 409]
+    return_content: true
+  delegate_to: localhost
+  become: false
+  failed_when: false
+
+- name: Grant each org user access to dashboard (SSO wall)
+  ansible.builtin.uri:
+    url: "{{ exebox_web_api_base }}/resource/{{ exebox_web_resource_id }}/users/add"
+    method: POST
+    headers:
+      Authorization: "Bearer {{ pangolin_api_key }}"
+      Accept: application/json
+      Content-Type: application/json
+    body_format: json
+    body:
+      userId: "{{ item.id | default(item.userId) }}"
+    status_code: [200, 201, 409]
+    return_content: true
+  loop: "{{ exebox_web_users }}"
+  when: (item.id | default(item.userId | default(''))) | length > 0
+  delegate_to: localhost
+  become: false
+  failed_when: false

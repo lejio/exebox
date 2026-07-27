@@ -1,0 +1,17 @@
+[Unit]
+Description=Exebox warm sandbox pool agent
+Documentation=file:///usr/local/lib/exebox/pool-agent
+After=incus.service network-online.target
+Wants=network-online.target
+Requires=incus.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=-/etc/exebox/incus/pool.env
+ExecStart=/usr/local/lib/exebox/pool-agent
+Nice=10
+# Incus ops can take a while when filling a cold pool.
+TimeoutStartSec=3600
+
+[Install]
+WantedBy=multi-user.target

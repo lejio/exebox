@@ -1,0 +1,19 @@
+[Unit]
+Description=Pangolin Newt site connector
+Documentation=https://docs.pangolin.net/manage/sites/install-site
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=root
+Group=root
+EnvironmentFile={{ newt_env_file }}
+ExecStart={{ newt_binary }}
+Restart=always
+RestartSec=2
+UMask=0077
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

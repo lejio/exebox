@@ -1,0 +1,64 @@
+---
+# Exebox web dashboard on the Pangolin hub (app.exebox.dev)
+
+exebox_web_install_dir: /opt/exebox/web
+exebox_web_compose_dir: /opt/exebox
+exebox_web_port: 3080
+exebox_web_user: "{{ exebox_admin_user | default('exebox') }}"
+exebox_web_env_file: /etc/exebox/web.env
+exebox_web_service: exebox-web
+exebox_web_container_name: exebox-web
+exebox_web_node_image: docker.io/library/node:22-bookworm-slim
+exebox_web_node_major: "22"
+
+# Client cert material on hub (copied from control-node incus-client/)
+exebox_web_incus_client_dir: /etc/exebox/incus-client
+exebox_web_incus_cert: "{{ exebox_web_incus_client_dir }}/exebox-web.crt"
+exebox_web_incus_key: "{{ exebox_web_incus_client_dir }}/exebox-web.key"
+
+# Control-node sources (gitignored keys)
+exebox_web_incus_client_src_dir: "{{ playbook_dir }}/../inventory/group_vars/hubs/incus-client"
+exebox_web_incus_cert_src: "{{ exebox_web_incus_client_src_dir }}/exebox-web.crt"
+exebox_web_incus_key_src: "{{ exebox_web_incus_client_src_dir }}/exebox-web.key"
+
+# Repo web/ tree on the control node
+exebox_web_src_dir: "{{ playbook_dir }}/../../../web"
+
+# Incus remotes (same ports as roles/incus). Fleet hosts merge via hosts.json.
+exebox_web_incus_proxy_port_min: 9443
+exebox_web_incus_proxy_port_max: 9452
+exebox_web_incus_proxy_port_map:
+  exebox-contabo: 9443
+  exebox-oci-a: 9444
+  exebox-oci-b: 9445
+
+# Hub fleet registry (UI-added hosts). Merged into incus-workers.json.
+exebox_web_fleet_hosts_json: /etc/exebox/fleet/hosts.json
+exebox_web_worker_settings_json: /etc/exebox/worker-settings.json
+exebox_web_compute_groups_json: /etc/exebox/compute-groups.json
+exebox_web_mail_json: /etc/exebox/mail.json
+exebox_web_provisioner_sock: /run/exebox/provisioner.sock
+
+# Prefer Gerbil Docker DNS when the app runs on the pangolin network (avoids
+# hairpin via the hub public IP). Override to the public IP for host-native clients.
+exebox_web_incus_endpoint_host: gerbil
+
+# Pangolin HTTP resource for the dashboard
+exebox_web_api_base: "https://{{ pangolin_api_domain | default('api.exebox.dev') }}/v1"
+exebox_web_resource_name: exebox-app
+exebox_web_subdomain: app
+exebox_web_base_domain: "{{ pangolin_base_domain | default('exebox.dev') }}"
+
+# Agent API (token auth; no Pangolin SSO)
+exebox_web_agent_resource_name: exebox-agent
+exebox_web_agent_subdomain: agent
+exebox_web_agent_api_keys_file: /etc/exebox/agent-api-keys
+exebox_web_agent_api_key_once: /root/exebox-agent-api-key
+
+# Traefik shares Gerbil's netns on the compose network `pangolin`.
+# Host gateway (172.17/172.18) does NOT reach host-native processes from Gerbil.
+# Run the app as a container on `pangolin` and target it by Docker DNS name.
+exebox_web_docker_network: pangolin
+exebox_web_target_ip: "{{ exebox_web_container_name }}"
+exebox_web_prefer_local_site: true
+exebox_web_local_site_name: "{{ inventory_hostname }}"

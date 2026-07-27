@@ -1,0 +1,58 @@
+---
+# Incus on workers (Phase 3) — HTTPS API for Exebox dashboard sandboxes/stats.
+# Requires Phase 1 + Newt sites. Secrets under hubs/group_vars; load via include_vars.
+- name: Ensure Exebox webapp Incus client certificate
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  vars:
+    incus_client_dir: "{{ playbook_dir }}/../inventory/group_vars/hubs/incus-client"
+    incus_client_cert: "{{ incus_client_dir }}/exebox-web.crt"
+    incus_client_key: "{{ incus_client_dir }}/exebox-web.key"
+  tasks:
+    - name: Ensure incus-client directory exists
+      ansible.builtin.file:
+        path: "{{ incus_client_dir }}"
+        state: directory
+        mode: "0700"
+
+    - name: Check for existing Exebox webapp client certificate
+      ansible.builtin.stat:
+        path: "{{ incus_client_cert }}"
+      register: incus_client_cert_stat
+
+    - name: Check for existing Exebox webapp client key
+      ansible.builtin.stat:
+        path: "{{ incus_client_key }}"
+      register: incus_client_key_stat
+
+    - name: Generate Exebox webapp Incus client certificate
+      when: not incus_client_cert_stat.stat.exists or not incus_client_key_stat.stat.exists
+      ansible.builtin.command:
+        cmd: >-
+          openssl req -x509 -newkey rsa:4096 -sha256 -nodes
+          -keyout {{ incus_client_key }}
+          -out {{ incus_client_cert }}
+          -days 3650
+          -subj /CN=exebox-web
+
+    - name: Restrict Incus client key permissions
+      ansible.builtin.file:
+        path: "{{ incus_client_key }}"
+        mode: "0600"
+
+    - name: Restrict Incus client cert permissions
+      ansible.builtin.file:
+        path: "{{ incus_client_cert }}"
+        mode: "0644"
+
+- name: Deploy Incus on workers
+  hosts: workers
+  gather_facts: true
+  pre_tasks:
+    - name: Load Pangolin API secrets
+      ansible.builtin.include_vars:
+        file: "{{ playbook_dir }}/../inventory/group_vars/hubs/secrets.yml"
+  roles:
+    - role: incus

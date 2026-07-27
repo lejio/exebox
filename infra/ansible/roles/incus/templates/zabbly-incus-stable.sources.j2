@@ -1,0 +1,7 @@
+Enabled: yes
+Types: deb
+URIs: {{ incus_zabbly_uri }}
+Suites: {{ ansible_distribution_release }}
+Components: main
+Architectures: {{ 'arm64' if ansible_architecture in ['aarch64', 'arm64'] else 'amd64' }}
+Signed-By: {{ incus_zabbly_key_path }}

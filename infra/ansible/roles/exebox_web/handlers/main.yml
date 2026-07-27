@@ -1,0 +1,5 @@
+---
+- name: Restart exebox-web
+  ansible.builtin.command:
+    cmd: docker compose -f {{ exebox_web_compose_dir }}/docker-compose.yml up -d --force-recreate --pull missing
+  changed_when: true

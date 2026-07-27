@@ -1,0 +1,122 @@
+---
+- name: Ensure /etc/exebox exists
+  ansible.builtin.file:
+    path: /etc/exebox
+    state: directory
+    mode: "0755"
+
+- name: Ensure exebox admin user exists
+  ansible.builtin.user:
+    name: "{{ exebox_admin_user | default('exebox') }}"
+    shell: /bin/bash
+    groups: sudo
+    append: true
+    create_home: true
+
+- name: Ensure hostname matches inventory name
+  ansible.builtin.hostname:
+    name: "{{ inventory_hostname }}"
+
+- name: Write /etc/exebox metadata
+  ansible.builtin.copy:
+    dest: "{{ item.path }}"
+    content: "{{ item.content }}\n"
+    mode: "0644"
+  loop:
+    - path: /etc/exebox/role
+      content: "{{ exebox_role | default('unknown') }}"
+    - path: /etc/exebox/hostname
+      content: "{{ inventory_hostname }}"
+    - path: /etc/exebox/arch
+      content: "{{ exebox_arch | default(ansible_architecture) }}"
+  loop_control:
+    label: "{{ item.path }}"
+
+- name: Update apt cache (Debian/Ubuntu)
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+  when: ansible_os_family == "Debian"
+
+- name: Repair broken apt packages (Debian/Ubuntu)
+  ansible.builtin.apt:
+    name: "*"
+    state: fixed
+  when: ansible_os_family == "Debian"
+
+- name: Remove systemd-timesyncd so chrony can own NTP (Debian/Ubuntu)
+  ansible.builtin.apt:
+    name: systemd-timesyncd
+    state: absent
+  when: ansible_os_family == "Debian"
+
+- name: Install base packages (Debian/Ubuntu)
+  ansible.builtin.apt:
+    name:
+      - curl
+      - wget
+      - git
+      - jq
+      - htop
+      - ca-certificates
+      - ufw
+      - fail2ban
+      - chrony
+    state: present
+  when: ansible_os_family == "Debian"
+
+- name: UFW default deny incoming
+  ansible.builtin.command: ufw default deny incoming
+  register: ufw_deny
+  changed_when: "'Default incoming policy changed' in ufw_deny.stdout"
+  when: ansible_os_family == "Debian"
+
+- name: UFW default allow outgoing
+  ansible.builtin.command: ufw default allow outgoing
+  register: ufw_allow
+  changed_when: "'Default outgoing policy changed' in ufw_allow.stdout"
+  when: ansible_os_family == "Debian"
+
+- name: UFW allow OpenSSH
+  ansible.builtin.command: ufw allow OpenSSH
+  register: ufw_ssh
+  changed_when: "'Rules updated' in ufw_ssh.stdout or 'existing' not in ufw_ssh.stdout|lower"
+  when:
+    - ansible_os_family == "Debian"
+    - exebox_ufw_allow_ssh | bool
+
+- name: Enable UFW
+  ansible.builtin.command: ufw --force enable
+  register: ufw_enable
+  changed_when: "'enabled' in ufw_enable.stdout|lower"
+  when: ansible_os_family == "Debian"
+
+- name: Enable chrony
+  ansible.builtin.service:
+    name: chrony
+    state: started
+    enabled: true
+  ignore_errors: true
+
+- name: Enable fail2ban
+  ansible.builtin.service:
+    name: fail2ban
+    state: started
+    enabled: true
+  ignore_errors: true
+
+- name: Disable password authentication for SSH
+  ansible.builtin.lineinfile:
+    path: /etc/ssh/sshd_config
+    regexp: "^#?PasswordAuthentication"
+    line: "PasswordAuthentication no"
+    backup: true
+  notify: Restart ssh
+
+- name: Disable root password login over SSH
+  ansible.builtin.lineinfile:
+    path: /etc/ssh/sshd_config
+    regexp: "^#?PermitRootLogin"
+    line: "PermitRootLogin prohibit-password"
+    backup: true
+  notify: Restart ssh
