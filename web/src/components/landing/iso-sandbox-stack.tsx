@@ -81,10 +81,10 @@ export function IsoSandboxStack({ className = "" }: { className?: string }) {
   const [claimCol, setClaimCol] = useState(1);
   const [labelIdx, setLabelIdx] = useState(0);
   const [reduced, setReduced] = useState(false);
-  const [teleport, setTeleport] = useState(false);
-  const [refillSettling, setRefillSettling] = useState(false);
-  /** Float layer: false = at rest (handoff), true = raised / exiting. */
-  const [floatRaised, setFloatRaised] = useState(false);
+  /** Claim lift: reset on phase enter; raised after double-rAF. */
+  const [claimLifted, setClaimLifted] = useState(false);
+  /** Refill: false until double-rAF so the cube can teleport then settle. */
+  const [teleportDone, setTeleportDone] = useState(true);
 
   const claimIndex = useMemo(
     () => topCubeIndex(cubes, claimCol),
@@ -100,6 +100,15 @@ export function IsoSandboxStack({ className = "" }: { className?: string }) {
       .sort((a, b) => paintOrder(a.c, b.c));
   }, [cubes]);
 
+  /** Float raised: derived from phase; claim uses claimLifted after rAF. */
+  const floatRaised =
+    !reduced &&
+    (phase === "label" ||
+      phase === "exit" ||
+      (phase === "claim" && claimLifted));
+  const teleport = !reduced && phase === "refill" && !teleportDone;
+  const refillSettling = !reduced && phase === "refill" && teleportDone;
+
   useEffect(() => {
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
     const sync = () => setReduced(mq.matches);
@@ -110,52 +119,29 @@ export function IsoSandboxStack({ className = "" }: { className?: string }) {
 
   // Claim: mount float at rest, then raise on next frames (smooth lift).
   useEffect(() => {
-    if (reduced) {
-      setFloatRaised(false);
-      return;
-    }
-    if (phase === "claim") {
-      setFloatRaised(false);
-      let raf2 = 0;
-      const raf1 = requestAnimationFrame(() => {
-        raf2 = requestAnimationFrame(() => setFloatRaised(true));
-      });
-      return () => {
-        cancelAnimationFrame(raf1);
-        cancelAnimationFrame(raf2);
-      };
-    }
-    if (phase === "label" || phase === "exit") {
-      setFloatRaised(true);
-      return;
-    }
-    setFloatRaised(false);
-  }, [phase, reduced]);
-
-  useEffect(() => {
-    if (reduced || phase !== "refill") return;
-    setTeleport(true);
+    if (reduced || phase !== "claim") return;
     let raf2 = 0;
     const raf1 = requestAnimationFrame(() => {
-      raf2 = requestAnimationFrame(() => setTeleport(false));
+      raf2 = requestAnimationFrame(() => setClaimLifted(true));
     });
     return () => {
       cancelAnimationFrame(raf1);
       cancelAnimationFrame(raf2);
     };
-  }, [phase, reduced]);
+  }, [phase, reduced, claimCol]);
 
+  // Refill: hold teleport pose for two frames, then settle.
   useEffect(() => {
-    if (phase !== "refill") {
-      setRefillSettling(false);
-      return;
-    }
-    if (teleport) {
-      setRefillSettling(false);
-      return;
-    }
-    setRefillSettling(true);
-  }, [phase, teleport]);
+    if (reduced || phase !== "refill") return;
+    let raf2 = 0;
+    const raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => setTeleportDone(true));
+    });
+    return () => {
+      cancelAnimationFrame(raf1);
+      cancelAnimationFrame(raf2);
+    };
+  }, [phase, reduced, claimCol]);
 
   useEffect(() => {
     if (reduced) return;
@@ -170,6 +156,8 @@ export function IsoSandboxStack({ className = "" }: { className?: string }) {
           schedule(next, ms);
           return;
         }
+        if (next === "claim") setClaimLifted(false);
+        if (next === "refill") setTeleportDone(false);
         setPhase(next);
       }, ms);
     };
