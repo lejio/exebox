@@ -1,12 +1,11 @@
 import {
-  createOrgInvite,
   listOrgInvitations,
   listOrgRoles,
   listOrgUsers,
   pangolinConfigured,
 } from "@/lib/pangolin/client";
 import { getMailConfig } from "@/lib/provisioner/client";
-import { mailIsConfigured, sendInviteEmail } from "@/lib/mail/send";
+import { mailIsConfigured } from "@/lib/mail/send";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

@@ -58,12 +58,8 @@ export function AddServer() {
 
   useEffect(() => {
     if (!open) return;
-    setJob(null);
-    setSubmitError(null);
-    setShared(SHARED_DEFAULTS);
-    setParams({});
     let cancelled = false;
-    (async () => {
+    void (async () => {
       try {
         const res = await fetch("/api/providers");
         const data = (await res.json()) as {
@@ -121,6 +117,14 @@ export function AddServer() {
     setParams(next);
   }
 
+  function openDialog() {
+    setJob(null);
+    setSubmitError(null);
+    setShared(SHARED_DEFAULTS);
+    setParams({});
+    setOpen(true);
+  }
+
   function onProviderChange(id: string) {
     setProviderId(id);
     const p = providers.find((x) => x.id === id);
@@ -173,7 +177,7 @@ export function AddServer() {
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        if (next) setOpen(true);
+        if (next) openDialog();
         else close();
       }}
     >

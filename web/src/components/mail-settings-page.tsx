@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   PageFrame,
   PageHeader,
@@ -27,26 +27,33 @@ export function MailSettingsPage() {
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  const refresh = useCallback(async () => {
-    const res = await fetch("/api/settings/mail");
-    const data = (await res.json()) as {
-      mail?: MailConfigPublic;
-      error?: string;
-    };
-    if (!res.ok) throw new Error(data.error || "Failed to load mail settings");
-    const m = data.mail!;
-    setMail(m);
-    setProvider(m.provider);
-    setFrom(m.from);
-    setReplyTo(m.replyTo);
-    setApiKey("");
-  }, []);
-
   useEffect(() => {
-    void refresh().catch((e) =>
-      setError(e instanceof Error ? e.message : String(e)),
-    );
-  }, [refresh]);
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await fetch("/api/settings/mail");
+        const data = (await res.json()) as {
+          mail?: MailConfigPublic;
+          error?: string;
+        };
+        if (cancelled) return;
+        if (!res.ok) throw new Error(data.error || "Failed to load mail settings");
+        const m = data.mail!;
+        setMail(m);
+        setProvider(m.provider);
+        setFrom(m.from);
+        setReplyTo(m.replyTo);
+        setApiKey("");
+      } catch (e) {
+        if (!cancelled) {
+          setError(e instanceof Error ? e.message : String(e));
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   async function onSave(e: React.FormEvent) {
     e.preventDefault();

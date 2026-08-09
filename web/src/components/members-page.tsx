@@ -72,10 +72,45 @@ export function MembersPage() {
   }, []);
 
   useEffect(() => {
-    void refresh().catch((e) =>
-      setError(e instanceof Error ? e.message : String(e)),
-    );
-  }, [refresh]);
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await fetch("/api/members");
+        const data = (await res.json()) as {
+          configured?: boolean;
+          mailConfigured?: boolean;
+          users?: User[];
+          invitations?: Invitation[];
+          roles?: Role[];
+          error?: string;
+        };
+        if (cancelled) return;
+        if (res.status === 503) {
+          setConfigured(false);
+          setError(data.error || "Pangolin API not configured");
+          return;
+        }
+        if (!res.ok) throw new Error(data.error || "Failed to load members");
+        setConfigured(true);
+        setUsers(data.users ?? []);
+        setInvitations(data.invitations ?? []);
+        setRoles(data.roles ?? []);
+        setMailConfigured(Boolean(data.mailConfigured));
+        const preferred =
+          data.roles?.find(
+            (r) => r.name.toLowerCase() === "member" && !r.isAdmin,
+          ) ?? data.roles?.find((r) => !r.isAdmin) ?? data.roles?.[0];
+        if (preferred) setRoleId(preferred.roleId);
+      } catch (e) {
+        if (!cancelled) {
+          setError(e instanceof Error ? e.message : String(e));
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   async function onInvite(e: React.FormEvent) {
     e.preventDefault();

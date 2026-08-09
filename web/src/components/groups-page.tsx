@@ -38,10 +38,27 @@ export function GroupsPage() {
   }, []);
 
   useEffect(() => {
-    void refresh().catch((e) =>
-      setError(e instanceof Error ? e.message : String(e)),
-    );
-  }, [refresh]);
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await fetch("/api/groups");
+        const data = (await res.json()) as {
+          groups?: ComputeGroup[];
+          error?: string;
+        };
+        if (cancelled) return;
+        if (!res.ok) throw new Error(data.error || "Failed to load groups");
+        setGroups(data.groups ?? []);
+      } catch (e) {
+        if (!cancelled) {
+          setError(e instanceof Error ? e.message : String(e));
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   async function onCreate(e: React.FormEvent) {
     e.preventDefault();

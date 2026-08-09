@@ -37,6 +37,7 @@ export async function POST(request: Request) {
     image: typeof body.image === "string" ? body.image : undefined,
     from: typeof body.from === "string" ? body.from : undefined,
     type: typeof body.type === "string" ? body.type : undefined,
+    memory: body.memory,
   });
 
   if (!result.ok) {

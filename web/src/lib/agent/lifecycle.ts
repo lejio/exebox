@@ -22,11 +22,20 @@ import {
   type InstanceType,
   type WorkerStock,
 } from "./placement";
+import {
+  ensureGuestHttps,
+  guestHttpsUrl,
+} from "@/lib/pangolin/guest-https";
 import { claimWarmConfig, matchInstance } from "./pool";
+import {
+  allowsWarmClaim,
+  DEFAULT_LIMITS_MEMORY,
+  parseLimitsMemory,
+  type LimitsMemory,
+} from "./memory";
 
 const DEFAULT_IMAGE = "ubuntu/24.04/cloud";
 const DEFAULT_PROFILE = "exebox";
-const LIMITS_MEMORY = "1GiB";
 const WAIT_READY_MS = 300_000;
 
 export type SandboxDto = {
@@ -37,6 +46,8 @@ export type SandboxDto = {
   status: string;
   ipv4?: string;
   architecture?: string;
+  /** Public HTTPS URL when Pangolin guest route is configured. */
+  https?: string;
 };
 
 export type LifecycleError = { ok: false; error: string; status: number };
@@ -132,6 +143,7 @@ async function readGatewayCidr(
 }
 
 function usedIpv4s(_instances: IncusInstance[]): Set<string> {
+  void _instances;
   // Best-effort empty set; hash-based allocation + Incus create handles collisions.
   return new Set<string>();
 }
@@ -236,14 +248,16 @@ function createInstanceBody(opts: {
   userData: string;
   networkConfig: string;
   ephemeral?: boolean;
+  limitsMemory: LimitsMemory;
 }): Record<string, unknown> {
   const config: Record<string, string> = {
-    "limits.memory": LIMITS_MEMORY,
+    "limits.memory": opts.limitsMemory,
     "cloud-init.user-data": opts.userData,
     "cloud-init.network-config": opts.networkConfig,
     "user.exebox.name": opts.alias,
     "user.exebox.hostname": opts.hostname,
     "user.exebox.instance_type": opts.instanceType,
+    "user.exebox.memory": opts.limitsMemory,
     "user.exebox.pool": "assigned",
     "user.exebox.state": "ready",
   };
@@ -285,6 +299,7 @@ async function coldCreate(
     image: string;
     from?: string;
     ephemeral?: boolean;
+    limitsMemory: LimitsMemory;
   },
   cert: Buffer,
   key: Buffer,
@@ -315,6 +330,7 @@ async function coldCreate(
     userData: agentUserData(hostname),
     networkConfig: staticNetworkConfig(guestIp, gw, prefix),
     ephemeral: opts.ephemeral,
+    limitsMemory: opts.limitsMemory,
   });
 
   const created = await runOperation(
@@ -372,6 +388,7 @@ async function claimOrCreate(
     from?: string;
     type?: string;
     ephemeral?: boolean;
+    limitsMemory?: LimitsMemory;
   },
 ): Promise<
   | {
@@ -390,8 +407,9 @@ async function claimOrCreate(
     return { ok: false, error: "No Incus workers configured", status: 503 };
   }
 
+  const limitsMemory = opts.limitsMemory ?? DEFAULT_LIMITS_MEMORY;
   const stocks = await collectStocks(workers, cert, key);
-  const skipWarm = Boolean(opts.from);
+  const skipWarm = Boolean(opts.from) || !allowsWarmClaim(limitsMemory);
   const picked = pickWorker(stocks, { pin: opts.worker, skipWarm });
   if (!picked) {
     return {
@@ -445,6 +463,7 @@ async function claimOrCreate(
       image,
       from: opts.from,
       ephemeral: opts.ephemeral,
+      limitsMemory,
     },
     cert,
     key,
@@ -468,12 +487,17 @@ export async function createSandbox(body: {
   image?: string;
   from?: string;
   type?: string;
+  memory?: unknown;
 }): Promise<{ ok: true; sandbox: SandboxDto } | LifecycleError> {
   const name = body.name?.trim() ?? "";
   const invalid = validateAlias(name);
   if (invalid) return { ok: false, error: invalid, status: 400 };
   if (body.image && body.from) {
     return { ok: false, error: "image and from are mutually exclusive", status: 400 };
+  }
+  const memory = parseLimitsMemory(body.memory);
+  if (!memory.ok) {
+    return { ok: false, error: memory.error, status: 400 };
   }
 
   // Reject duplicate alias across workers.
@@ -489,6 +513,7 @@ export async function createSandbox(body: {
     from: body.from,
     type: body.type,
     ephemeral: false,
+    limitsMemory: memory.value,
   });
   if (!result.ok) return result;
 
@@ -503,6 +528,29 @@ export async function createSandbox(body: {
     // Local/dev without provisioner — next poll may not list it until registry exists.
   }
 
+  let https: string | undefined;
+  if (result.ipv4) {
+    try {
+      const routed = await ensureGuestHttps({
+        alias: name,
+        workerName: result.worker.name,
+        guestIp: result.ipv4,
+      });
+      if (routed.ok && routed.url) {
+        https = routed.url;
+      } else if (!routed.ok) {
+        console.warn(`[guest-https] ensure ${name}: ${routed.error}`);
+      }
+    } catch (e) {
+      console.warn(
+        `[guest-https] ensure ${name}: ${e instanceof Error ? e.message : e}`,
+      );
+    }
+  }
+  if (!https) {
+    https = guestHttpsUrl(name, baseDomain());
+  }
+
   return {
     ok: true,
     sandbox: {
@@ -512,6 +560,7 @@ export async function createSandbox(body: {
       type: result.instanceType,
       status: result.status,
       ipv4: result.ipv4,
+      https,
     },
   };
 }
@@ -601,6 +650,7 @@ export async function provisionEphemeral(opts: {
   image?: string;
   from?: string;
   type?: string;
+  memory?: unknown;
 }): Promise<
   | {
       ok: true;
@@ -610,6 +660,10 @@ export async function provisionEphemeral(opts: {
     }
   | LifecycleError
 > {
+  const memory = parseLimitsMemory(opts.memory);
+  if (!memory.ok) {
+    return { ok: false, error: memory.error, status: 400 };
+  }
   const alias = newEphemeralAlias();
   const result = await claimOrCreate({
     alias,
@@ -618,6 +672,7 @@ export async function provisionEphemeral(opts: {
     from: opts.from,
     type: opts.type,
     ephemeral: true,
+    limitsMemory: memory.value,
   });
   if (!result.ok) return result;
   return {

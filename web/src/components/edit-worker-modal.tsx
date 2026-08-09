@@ -32,6 +32,10 @@ type Props = {
 export function EditWorkerModal({ worker, open, onClose }: Props) {
   // Keep last worker while the close animation runs (parent may clear later).
   const [displayWorker, setDisplayWorker] = useState(worker);
+  if (worker != null && worker !== displayWorker) {
+    setDisplayWorker(worker);
+  }
+
   const [label, setLabel] = useState("");
   const [notes, setNotes] = useState("");
   const [enabled, setEnabled] = useState(true);
@@ -42,21 +46,27 @@ export function EditWorkerModal({ worker, open, onClose }: Props) {
   const [confirmingRemove, setConfirmingRemove] = useState(false);
   const [confirmName, setConfirmName] = useState("");
   const [removing, setRemoving] = useState(false);
+  const [formKey, setFormKey] = useState<{ open: boolean; name: string | null }>(
+    { open: false, name: null },
+  );
 
-  useEffect(() => {
-    if (worker) setDisplayWorker(worker);
-  }, [worker]);
-
-  useEffect(() => {
-    if (!open || !worker) return;
-    setLabel(worker.label === worker.name ? "" : worker.label);
-    setNotes(worker.notes ?? "");
-    setEnabled(worker.enabled);
-    setGroupId(worker.groupId ?? "");
+  const seedName = worker?.name ?? null;
+  if (
+    open &&
+    seedName &&
+    (!formKey.open || formKey.name !== seedName)
+  ) {
+    setFormKey({ open: true, name: seedName });
+    setLabel(worker!.label === worker!.name ? "" : worker!.label);
+    setNotes(worker!.notes ?? "");
+    setEnabled(worker!.enabled);
+    setGroupId(worker!.groupId ?? "");
     setError(null);
     setConfirmingRemove(false);
     setConfirmName("");
-  }, [open, worker]);
+  } else if (!open && formKey.open) {
+    setFormKey({ open: false, name: null });
+  }
 
   useEffect(() => {
     if (!open) return;

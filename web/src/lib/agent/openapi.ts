@@ -25,6 +25,11 @@ export const AGENT_OPENAPI = {
           status: { type: "string" },
           ipv4: { type: "string" },
           architecture: { type: "string" },
+          https: {
+            type: "string",
+            description:
+              "Public guest URL (https://<name>.<base>) when Pangolin route is configured",
+          },
         },
         required: ["name", "instance_id", "worker", "type", "status"],
       },
@@ -85,6 +90,17 @@ export const AGENT_OPENAPI = {
                   type: {
                     type: "string",
                     enum: ["container", "virtual-machine", "vm"],
+                  },
+                  memory: {
+                    description:
+                      "RAM in GiB: 1 (default), 2, or 4. Also accepts 1GiB/2GiB/4GiB. Sizes above 1GiB skip warm-pool claim.",
+                    oneOf: [
+                      { type: "integer", enum: [1, 2, 4] },
+                      {
+                        type: "string",
+                        enum: ["1", "2", "4", "1GiB", "2GiB", "4GiB"],
+                      },
+                    ],
                   },
                 },
               },
@@ -199,6 +215,17 @@ export const AGENT_OPENAPI = {
                   image: { type: "string" },
                   from: { type: "string" },
                   type: { type: "string" },
+                  memory: {
+                    description:
+                      "RAM in GiB for ephemeral create: 1 (default), 2, or 4.",
+                    oneOf: [
+                      { type: "integer", enum: [1, 2, 4] },
+                      {
+                        type: "string",
+                        enum: ["1", "2", "4", "1GiB", "2GiB", "4GiB"],
+                      },
+                    ],
+                  },
                 },
               },
             },

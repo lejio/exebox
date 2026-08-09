@@ -33,7 +33,7 @@ function formatTime(ts: number): string {
 export function ActivityPage() {
   const [events, setEvents] = useState<AuditEvent[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(true);
 
   const refresh = useCallback(async () => {
     setBusy(true);
@@ -54,8 +54,30 @@ export function ActivityPage() {
   }, []);
 
   useEffect(() => {
-    void refresh();
-  }, [refresh]);
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await fetch("/api/events?limit=100");
+        const data = (await res.json()) as {
+          events?: AuditEvent[];
+          error?: string;
+        };
+        if (cancelled) return;
+        if (!res.ok) throw new Error(data.error || "Failed to load activity");
+        setEvents(data.events ?? []);
+        setError(null);
+      } catch (e) {
+        if (!cancelled) {
+          setError(e instanceof Error ? e.message : String(e));
+        }
+      } finally {
+        if (!cancelled) setBusy(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   return (
     <PageFrame>

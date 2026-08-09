@@ -35,7 +35,10 @@ export function Sparkline({ values, className }: Props) {
   const plotRef = useRef<uPlot | null>(null);
   const valuesRef = useRef(values);
   const fillRef = useRef("rgba(17,17,17,0.14)");
-  valuesRef.current = values;
+
+  useEffect(() => {
+    valuesRef.current = values;
+  }, [values]);
 
   useEffect(() => {
     if (!ref.current) return;

@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { IBM_Plex_Mono } from "next/font/google";
-import { AppShell } from "@/components/shell/app-shell";
 import "./globals.css";
 
 const ibmPlexMono = IBM_Plex_Mono({
@@ -10,8 +9,11 @@ const ibmPlexMono = IBM_Plex_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "ExeBox",
-  description: "ExeBox sandbox pool dashboard",
+  title: {
+    default: "ExeBox",
+    template: "%s · ExeBox",
+  },
+  description: "ExeBox sandbox pool",
 };
 
 /** Runs before paint to apply saved / system theme (avoids flash). */
@@ -32,7 +34,7 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: themeBootScript }} />
       </head>
       <body className="flex min-h-full flex-col bg-background text-foreground">
-        <AppShell>{children}</AppShell>
+        {children}
       </body>
     </html>
   );

@@ -173,3 +173,198 @@ export async function createOrgInvite(input: {
   }
   return { inviteLink, expiresAt: data.expiresAt };
 }
+
+export type PangolinDomain = {
+  domainId: string;
+  baseDomain: string;
+};
+
+export type PangolinSite = {
+  siteId: number;
+  name: string;
+  type?: string;
+};
+
+export type PangolinResource = {
+  resourceId: number;
+  name: string;
+  subdomain?: string | null;
+  fullDomain?: string;
+  http?: boolean;
+};
+
+export type PangolinTarget = {
+  targetId: number;
+  resourceId?: number;
+  siteId: number;
+  ip: string;
+  port: number;
+  method?: string;
+};
+
+function asArray<T>(data: unknown, keys: string[]): T[] {
+  if (Array.isArray(data)) return data as T[];
+  if (data && typeof data === "object") {
+    const obj = data as Record<string, unknown>;
+    for (const key of keys) {
+      const v = obj[key];
+      if (Array.isArray(v)) return v as T[];
+    }
+  }
+  return [];
+}
+
+export async function listOrgDomains(): Promise<PangolinDomain[]> {
+  const { orgId } = pangolinConfig();
+  const json = await pangolinFetch<Record<string, unknown>>(
+    "GET",
+    `/org/${encodeURIComponent(orgId)}/domains`,
+  );
+  const data = unwrapData<unknown>(json);
+  return asArray<PangolinDomain>(data, ["domains"]).map((d) => ({
+    domainId: String(d.domainId ?? ""),
+    baseDomain: String(d.baseDomain ?? ""),
+  }));
+}
+
+export async function listOrgSites(): Promise<PangolinSite[]> {
+  const { orgId } = pangolinConfig();
+  const json = await pangolinFetch<Record<string, unknown>>(
+    "GET",
+    `/org/${encodeURIComponent(orgId)}/sites`,
+  );
+  const data = unwrapData<unknown>(json);
+  return asArray<PangolinSite>(data, ["sites"]).map((s) => ({
+    siteId: Number(s.siteId),
+    name: String(s.name ?? ""),
+    type: s.type,
+  }));
+}
+
+export async function listOrgResources(): Promise<PangolinResource[]> {
+  const { orgId } = pangolinConfig();
+  const json = await pangolinFetch<Record<string, unknown>>(
+    "GET",
+    `/org/${encodeURIComponent(orgId)}/resources`,
+  );
+  const data = unwrapData<unknown>(json);
+  return asArray<PangolinResource>(data, ["resources"]).map((r) => ({
+    resourceId: Number(r.resourceId),
+    name: String(r.name ?? ""),
+    subdomain: r.subdomain,
+    fullDomain: r.fullDomain,
+    http: r.http,
+  }));
+}
+
+export async function createHttpResource(input: {
+  name: string;
+  subdomain: string;
+  domainId: string;
+}): Promise<PangolinResource> {
+  const { orgId } = pangolinConfig();
+  const json = await pangolinFetch<Record<string, unknown>>(
+    "PUT",
+    `/org/${encodeURIComponent(orgId)}/resource`,
+    {
+      name: input.name,
+      http: true,
+      subdomain: input.subdomain,
+      domainId: input.domainId,
+      protocol: "tcp",
+    },
+  );
+  const data = unwrapData<PangolinResource>(json);
+  return {
+    resourceId: Number(data.resourceId),
+    name: String(data.name ?? input.name),
+    subdomain: data.subdomain ?? input.subdomain,
+    fullDomain: data.fullDomain,
+    http: true,
+  };
+}
+
+export async function updateResource(
+  resourceId: number,
+  body: Record<string, unknown>,
+): Promise<void> {
+  await pangolinFetch(
+    "POST",
+    `/resource/${encodeURIComponent(String(resourceId))}`,
+    body,
+  );
+}
+
+export async function deleteResource(resourceId: number): Promise<void> {
+  await pangolinFetch(
+    "DELETE",
+    `/resource/${encodeURIComponent(String(resourceId))}`,
+  );
+}
+
+export async function listResourceTargets(
+  resourceId: number,
+): Promise<PangolinTarget[]> {
+  try {
+    const json = await pangolinFetch<Record<string, unknown>>(
+      "GET",
+      `/resource/${encodeURIComponent(String(resourceId))}/targets`,
+    );
+    const data = unwrapData<unknown>(json);
+    return asArray<PangolinTarget>(data, ["targets"]).map((t) => ({
+      targetId: Number(t.targetId),
+      resourceId: t.resourceId !== undefined ? Number(t.resourceId) : undefined,
+      siteId: Number(t.siteId),
+      ip: String(t.ip ?? ""),
+      port: Number(t.port ?? 0),
+      method: t.method,
+    }));
+  } catch {
+    return [];
+  }
+}
+
+export async function createResourceTarget(input: {
+  resourceId: number;
+  siteId: number;
+  ip: string;
+  port: number;
+}): Promise<PangolinTarget> {
+  const json = await pangolinFetch<Record<string, unknown>>(
+    "PUT",
+    `/resource/${encodeURIComponent(String(input.resourceId))}/target`,
+    {
+      siteId: input.siteId,
+      ip: input.ip,
+      port: input.port,
+      method: "http",
+    },
+  );
+  const data = unwrapData<PangolinTarget>(json);
+  return {
+    targetId: Number(data.targetId),
+    resourceId: input.resourceId,
+    siteId: Number(data.siteId ?? input.siteId),
+    ip: String(data.ip ?? input.ip),
+    port: Number(data.port ?? input.port),
+    method: data.method ?? "http",
+  };
+}
+
+export async function updateResourceTarget(input: {
+  targetId: number;
+  siteId: number;
+  ip: string;
+  port: number;
+}): Promise<void> {
+  await pangolinFetch(
+    "POST",
+    `/target/${encodeURIComponent(String(input.targetId))}`,
+    {
+      siteId: input.siteId,
+      ip: input.ip,
+      port: input.port,
+      method: "http",
+    },
+  );
+}

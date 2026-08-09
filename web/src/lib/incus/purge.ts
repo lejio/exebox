@@ -1,6 +1,7 @@
 import { loadClientMaterial, loadWorkers } from "./config";
 import { requestIncus } from "./http";
 import { deleteRegisteredEnvironment } from "@/lib/provisioner/client";
+import { deleteGuestHttps } from "@/lib/pangolin/guest-https";
 import { collectDashboardSnapshot } from "./client";
 import type { EnvironmentSnapshot, IncusWorkerConfig } from "./types";
 
@@ -162,6 +163,16 @@ export async function purgeEnvironments(opts?: {
         await deleteRegisteredEnvironment(env.name);
       } catch {
         // Local/dev without provisioner — Incus delete is enough; next poll drops it.
+      }
+      try {
+        const dropped = await deleteGuestHttps({ alias: env.name });
+        if (!dropped.ok) {
+          console.warn(`[guest-https] delete ${env.name}: ${dropped.error}`);
+        }
+      } catch (e) {
+        console.warn(
+          `[guest-https] delete ${env.name}: ${e instanceof Error ? e.message : e}`,
+        );
       }
       return {
         name: env.name,

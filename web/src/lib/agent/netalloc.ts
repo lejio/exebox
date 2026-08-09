@@ -80,7 +80,7 @@ ethernets:
       - to: default
         via: ${gateway}
     nameservers:
-      addresses: [${gateway}, 1.1.1.1]
+      addresses: [1.1.1.1, 8.8.8.8]
   id1:
     match:
       name: "eth*"
@@ -91,7 +91,7 @@ ethernets:
       - to: default
         via: ${gateway}
     nameservers:
-      addresses: [${gateway}, 1.1.1.1]
+      addresses: [1.1.1.1, 8.8.8.8]
 `;
 }
 

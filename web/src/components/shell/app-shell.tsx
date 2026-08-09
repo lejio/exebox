@@ -1,33 +1,53 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useSyncExternalStore, type ReactNode } from "react";
 import { Sidebar } from "@/components/shell/sidebar";
 import { GroupFilterProvider } from "@/components/shell/group-filter-context";
 
 const STORAGE_KEY = "sidebarCollapsed";
 
-export function AppShell({ children }: { children: ReactNode }) {
-  const [collapsed, setCollapsed] = useState(false);
+const collapsedListeners = new Set<() => void>();
 
-  useEffect(() => {
-    try {
-      setCollapsed(localStorage.getItem(STORAGE_KEY) === "1");
-    } catch {
-      /* ignore */
-    }
-  }, []);
+function subscribeCollapsed(onStoreChange: () => void) {
+  collapsedListeners.add(onStoreChange);
+  window.addEventListener("storage", onStoreChange);
+  return () => {
+    collapsedListeners.delete(onStoreChange);
+    window.removeEventListener("storage", onStoreChange);
+  };
+}
 
-  function onToggle() {
-    setCollapsed((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem(STORAGE_KEY, next ? "1" : "0");
-      } catch {
-        /* ignore */
-      }
-      return next;
-    });
+function getCollapsedSnapshot(): boolean {
+  try {
+    return localStorage.getItem(STORAGE_KEY) === "1";
+  } catch {
+    return false;
   }
+}
+
+function getCollapsedServerSnapshot(): boolean {
+  return false;
+}
+
+function writeCollapsed(next: boolean) {
+  try {
+    localStorage.setItem(STORAGE_KEY, next ? "1" : "0");
+  } catch {
+    /* ignore */
+  }
+  collapsedListeners.forEach((l) => l());
+}
+
+export function AppShell({ children }: { children: ReactNode }) {
+  const collapsed = useSyncExternalStore(
+    subscribeCollapsed,
+    getCollapsedSnapshot,
+    getCollapsedServerSnapshot,
+  );
+
+  const onToggle = useCallback(() => {
+    writeCollapsed(!getCollapsedSnapshot());
+  }, []);
 
   return (
     <GroupFilterProvider>

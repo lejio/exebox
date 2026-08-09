@@ -4,9 +4,8 @@ import {
   createContext,
   useCallback,
   useContext,
-  useEffect,
   useMemo,
-  useState,
+  useSyncExternalStore,
   type ReactNode,
 } from "react";
 import type { GroupFilter } from "@/lib/groups/filter";
@@ -20,6 +19,17 @@ type GroupFilterContextValue = {
 
 const GroupFilterContext = createContext<GroupFilterContextValue | null>(null);
 
+const filterListeners = new Set<() => void>();
+
+function subscribeFilter(onStoreChange: () => void) {
+  filterListeners.add(onStoreChange);
+  window.addEventListener("storage", onStoreChange);
+  return () => {
+    filterListeners.delete(onStoreChange);
+    window.removeEventListener("storage", onStoreChange);
+  };
+}
+
 function readStored(): GroupFilter {
   try {
     const v = localStorage.getItem(STORAGE_KEY);
@@ -30,20 +40,28 @@ function readStored(): GroupFilter {
   }
 }
 
-export function GroupFilterProvider({ children }: { children: ReactNode }) {
-  const [filter, setFilterState] = useState<GroupFilter>("all");
+function getFilterServerSnapshot(): GroupFilter {
+  return "all";
+}
 
-  useEffect(() => {
-    setFilterState(readStored());
-  }, []);
+function writeFilter(next: GroupFilter) {
+  try {
+    localStorage.setItem(STORAGE_KEY, next);
+  } catch {
+    /* ignore */
+  }
+  filterListeners.forEach((l) => l());
+}
+
+export function GroupFilterProvider({ children }: { children: ReactNode }) {
+  const filter = useSyncExternalStore(
+    subscribeFilter,
+    readStored,
+    getFilterServerSnapshot,
+  );
 
   const setFilter = useCallback((next: GroupFilter) => {
-    setFilterState(next);
-    try {
-      localStorage.setItem(STORAGE_KEY, next);
-    } catch {
-      /* ignore */
-    }
+    writeFilter(next);
   }, []);
 
   const value = useMemo(() => ({ filter, setFilter }), [filter, setFilter]);

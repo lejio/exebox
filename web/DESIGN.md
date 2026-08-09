@@ -64,11 +64,21 @@ Above the workers list, a **Pool** section shows accumulated host capacity: tota
 - Clear type hierarchy via weight and size, not a second family
 - Motion only when it clarifies hierarchy or presence — not decoration
 
-## Out of scope
+## Out of scope (dashboard)
 
 - Purple / indigo gradient themes and glow effects
 - Warm cream + terracotta “AI default” palettes
 - Card-heavy heroes, pill clusters, stat strips, emoji clutter
+
+## Marketing (apex)
+
+Production landing: Vercel app [`site/`](../site/) at apex `<base>` (e.g. `exebox.dev`). Hub preview: `web` `/site`. See [`.agents/WEB/SITE.md`](../.agents/WEB/SITE.md).
+
+- Product name in hero: **execute sandbox**; mark assets [`exebox_black.svg`](../site/public/exebox_black.svg) / [`exebox_white.svg`](../site/public/exebox_white.svg) (dashboard wordmark stays **ExeBox**)
+- Same mono tokens + IBM Plex Mono + radius `0`
+- Dominant hero: monochrome **isometric sandbox warehouse** (large 2.5D SVG stacked columns — no WebGL / glow / colored accents). Metaphor: warm pool → claim → ephemeral exit. Honor `prefers-reduced-motion`
+- Primary CTA: GitHub; secondary: Open app
+- `docs.<base>` also on Vercel later (not built yet)
 
 ## Installed dependencies
 
