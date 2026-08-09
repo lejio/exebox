@@ -70,10 +70,17 @@ test_incus_preseed_template() {
   defaults="$ANSIBLE_DIR/roles/incus/defaults/main.yml"
   assert_contains "$(cat "$preseed")" 'core.https_address: "{{ incus_https_address }}"' "preseed sets https address"
   assert_contains "$(cat "$preseed")" 'driver: "{{ incus_storage_driver }}"' "preseed sets storage driver"
+  assert_contains "$(cat "$preseed")" 'ipv4.nat: "true"' "preseed enables bridge NAT"
   assert_contains "$(cat "$defaults")" 'incus_https_address: "127.0.0.1:8443"' \
     "defaults bind Incus API to localhost:8443"
   assert_contains "$(cat "$defaults")" "incus_storage_driver: dir" \
     "defaults use dir storage pool"
+  assert_file_exists "$ANSIBLE_DIR/roles/incus/tasks/network.yml" \
+    "network.yml ensures UFW guest egress"
+  assert_contains "$(cat "$ANSIBLE_DIR/roles/incus/tasks/network.yml")" "ufw route allow" \
+    "network.yml opens UFW bridge forward"
+  assert_contains "$(cat "$ANSIBLE_DIR/roles/incus/tasks/main.yml")" "network.yml" \
+    "role includes network tasks"
 }
 
 test_incus_cli_prep() {
@@ -148,6 +155,38 @@ test_pangolin_raw_tcp_ports_template() {
     "traefik defines tcp-<port> entrypoints for raw TCP"
 }
 
+test_pangolin_wildcard_acme_templates() {
+  local defaults traefik compose cfg dynamic tasks secrets
+  defaults="$PANGOLIN_ROLE/defaults/main.yml"
+  traefik="$PANGOLIN_ROLE/templates/traefik_config.yml.j2"
+  compose="$PANGOLIN_ROLE/templates/docker-compose.yml.j2"
+  cfg="$PANGOLIN_ROLE/templates/config.yml.j2"
+  dynamic="$PANGOLIN_ROLE/templates/dynamic_config.yml.j2"
+  tasks="$PANGOLIN_ROLE/tasks/main.yml"
+  secrets="$ANSIBLE_DIR/inventory/group_vars/hubs/secrets.yml.example"
+  assert_contains "$(cat "$defaults")" "pangolin_acme_challenge: http" \
+    "ACME defaults to HTTP-01"
+  assert_contains "$(cat "$defaults")" "pangolin_acme_dns_provider: cloudflare" \
+    "DNS provider default is cloudflare"
+  assert_contains "$(cat "$traefik")" "dnsChallenge" "traefik template supports DNS-01"
+  assert_contains "$(cat "$traefik")" "pangolin_acme_challenge" \
+    "traefik gates dnsChallenge on pangolin_acme_challenge"
+  assert_contains "$(cat "$traefik")" '"*.{{ pangolin_base_domain }}"' \
+    "traefik requests wildcard SAN when DNS-01"
+  assert_contains "$(cat "$cfg")" "prefer_wildcard_cert: true" \
+    "pangolin config prefers wildcard certs when DNS-01"
+  assert_contains "$(cat "$compose")" "pangolin_acme_dns_env" \
+    "compose injects DNS provider env into Traefik"
+  assert_contains "$(cat "$dynamic")" "use_wildcard" \
+    "dynamic config can attach wildcard tls.domains"
+  assert_contains "$(cat "$tasks")" "Require DNS-01 credentials" \
+    "role asserts DNS env when challenge is dns"
+  assert_contains "$(cat "$secrets")" "pangolin_acme_challenge: dns" \
+    "secrets example documents DNS-01 wildcard setup"
+  assert_contains "$(cat "$secrets")" "CLOUDFLARE_DNS_API_TOKEN" \
+    "secrets example shows CLOUDFLARE_DNS_API_TOKEN"
+}
+
 test_exebox_web_defaults() {
   local defaults tasks compose
   defaults="$ANSIBLE_DIR/roles/exebox_web/defaults/main.yml"
@@ -177,6 +216,19 @@ test_exebox_web_defaults() {
     "pangolin agent resource tasks"
   assert_contains "$(cat "$ANSIBLE_DIR/roles/exebox_web/tasks/pangolin_agent_resource.yml")" \
     "sso: false" "agent resource disables SSO"
+  if grep -q "pangolin_landing_resource" "$ANSIBLE_DIR/roles/exebox_web/tasks/main.yml" \
+    || [[ -f "$ANSIBLE_DIR/roles/exebox_web/tasks/pangolin_landing_resource.yml" ]]; then
+    assert_eq "no landing resource" "landing resource present" \
+      "apex marketing is Vercel (site/), not Pangolin"
+  else
+    assert_eq 1 1 "apex marketing is Vercel (site/), not Pangolin"
+  fi
+  if grep -q "exebox_web_landing_resource_name" "$defaults"; then
+    assert_eq "no landing default" "landing default present" \
+      "exebox_web defaults omit landing resource"
+  else
+    assert_eq 1 1 "exebox_web defaults omit landing resource"
+  fi
   assert_contains "$(cat "$compose")" "external: true" "compose uses external pangolin network"
   assert_contains "$(cat "$compose")" "exebox_web_provisioner_sock" \
     "compose mounts provisioner Unix socket"
@@ -233,6 +285,7 @@ main() {
   run_test test_incus_cli_prep
   run_test test_incus_pool_agent
   run_test test_pangolin_raw_tcp_ports_template
+  run_test test_pangolin_wildcard_acme_templates
   run_test test_exebox_web_defaults
   run_test test_exebox_provisioner_role
   assert_summary "ansible"

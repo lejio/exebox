@@ -1,0 +1,54 @@
+---
+# Guest egress: UFW defaults to deny routed, which drops Incus bridge
+# FORWARD (ICMP may still work via ufw-before-forward). Allow bridge↔uplink.
+# Incus nftables (`inet incus`) already provides MASQUERADE when ipv4.nat=true.
+
+- name: Ensure Incus bridge has IPv4 NAT enabled
+  ansible.builtin.command:
+    cmd: incus network set {{ incus_bridge }} ipv4.nat=true
+  changed_when: false
+
+- name: Discover default uplink interface
+  ansible.builtin.command:
+    cmd: bash -c "ip -4 route show default | awk '{print \$5; exit}'"
+  register: incus_uplink_iface
+  changed_when: false
+  failed_when: incus_uplink_iface.stdout | trim | length == 0
+
+- name: UFW allow forwarded traffic from Incus bridge to uplink
+  ansible.builtin.command:
+    cmd: >-
+      ufw route allow in on {{ incus_bridge }}
+      out on {{ incus_uplink_iface.stdout | trim }}
+  register: incus_ufw_fwd_out
+  changed_when: >-
+    'Rules updated' in incus_ufw_fwd_out.stdout
+    or 'Rule added' in incus_ufw_fwd_out.stdout
+  when: ansible_os_family == "Debian"
+
+- name: UFW allow forwarded traffic from uplink to Incus bridge
+  ansible.builtin.command:
+    cmd: >-
+      ufw route allow in on {{ incus_uplink_iface.stdout | trim }}
+      out on {{ incus_bridge }}
+  register: incus_ufw_fwd_in
+  changed_when: >-
+    'Rules updated' in incus_ufw_fwd_in.stdout
+    or 'Rule added' in incus_ufw_fwd_in.stdout
+  when: ansible_os_family == "Debian"
+
+- name: Persist IPv4 forwarding for Incus guests
+  ansible.builtin.copy:
+    dest: /etc/sysctl.d/99-exebox-incus-forward.conf
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      # Exebox — Incus guest NAT egress
+      net.ipv4.ip_forward=1
+  register: incus_sysctl_forward
+
+- name: Apply IPv4 forwarding sysctl
+  ansible.builtin.command:
+    cmd: sysctl -p /etc/sysctl.d/99-exebox-incus-forward.conf
+  when: incus_sysctl_forward.changed

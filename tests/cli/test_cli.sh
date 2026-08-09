@@ -17,8 +17,14 @@ test_cli_agents_doc() {
   assert_file_exists "$ROOT/.agents/CLI/OVERVIEW.md" "CLI agent overview exists"
   assert_contains "$(cat "$ROOT/.agents/CLI/OVERVIEW.md")" "ProxyCommand" "docs mention ProxyCommand SSH"
   assert_contains "$(cat "$ROOT/.agents/CLI/OVERVIEW.md")" "container" "docs mention container fallback"
-  assert_contains "$(cat "$ROOT/.agents/CLI/OVERVIEW.md")" "limits.memory: 1GiB" \
+  assert_contains "$(cat "$ROOT/.agents/CLI/OVERVIEW.md")" "limits.memory" \
+    "docs document limits.memory"
+  assert_contains "$(cat "$ROOT/.agents/CLI/OVERVIEW.md")" "1GiB" \
     "docs document 1GiB RAM default"
+  assert_contains "$(cat "$ROOT/.agents/CLI/OVERVIEW.md")" "--memory" \
+    "docs document --memory size flag"
+  assert_contains "$(cat "$ROOT/.agents/CLI/OVERVIEW.md")" "2GiB" \
+    "docs document optional 2GiB RAM"
   assert_contains "$(cat "$ROOT/.agents/CLI/OVERVIEW.md")" "shared pool" \
     "docs document shared CPU pool"
   assert_contains "$(cat "$ROOT/.agents/CLI/OVERVIEW.md")" "exebox execute" \
@@ -37,6 +43,8 @@ test_cli_agents_doc() {
     "docs document parallel worker discovery"
   assert_contains "$(cat "$ROOT/.agents/CLI/OVERVIEW.md")" "Finished [" \
     "docs document execute Finished timing"
+  assert_contains "$(cat "$ROOT/.agents/CLI/OVERVIEW.md")" "Guest HTTPS" \
+    "docs document guest HTTPS"
   assert_file_exists "$ROOT/.agents/INCUS/POOL.md" "warm pool agent doc exists"
   assert_contains "$(cat "$ROOT/.agents/INCUS/POOL.md")" "operator_pubkey" \
     "pool docs mention operator_pubkey pre-bake"
@@ -132,6 +140,21 @@ test_cli_execute_bases_layout() {
   assert_contains "$(cat "$ROOT/cli/src/guest_exec.rs")" '"-q"' \
     "guest exec uses ssh -q to hide Connection closed"
   assert_contains "$(cat "$ROOT/cli/src/cmd/up.rs")" "from" "up supports --from"
+  assert_file_exists "$ROOT/cli/src/pangolin.rs" "pangolin guest HTTPS module"
+  assert_contains "$(cat "$ROOT/cli/src/main.rs")" "mod pangolin" "main wires pangolin"
+  assert_contains "$(cat "$ROOT/cli/src/cmd/up.rs")" "GuestHttpsClient" \
+    "up ensures guest HTTPS via Pangolin"
+  assert_contains "$(cat "$ROOT/cli/src/cmd/down.rs")" "GuestHttpsClient" \
+    "down deletes guest HTTPS resource"
+  assert_file_exists "$ROOT/cli/src/cmd/https.rs" "https command module"
+  assert_contains "$(cat "$ROOT/cli/src/main.rs")" "Commands::Https" \
+    "main wires https subcommand"
+  assert_contains "$(cat "$ROOT/.agents/CLI/OVERVIEW.md")" "exebox https" \
+    "docs document exebox https for existing sandboxes"
+  assert_contains "$(cat "$ROOT/cli/src/config.rs")" "guest_http_port" \
+    "config has guest_http_port"
+  assert_contains "$(cat "$ROOT/cli/src/name.rs")" "is_reserved_guest_subdomain" \
+    "name validation rejects hub subdomains"
 }
 
 test_incus_cli_ansible_bits() {
@@ -148,10 +171,17 @@ test_incus_cli_ansible_bits() {
   assert_contains "$(cat "$profile")" "limits.memory=" "profile sets limits.memory"
   assert_not_contains "$(cat "$profile")" "limits.cpu" "profile does not hard-cap CPU"
   assert_contains "$(cat "$tasks/metadata.yml")" "ssh_jump" "metadata writes ssh_jump"
-  assert_contains "$(cat "$client")" 'DEFAULT_LIMITS_MEMORY: &str = "1GiB"' \
+  assert_contains "$(cat "$ROOT/cli/src/memory.rs")" 'DEFAULT_LIMITS_MEMORY: &str = "1GiB"' \
     "CLI default memory constant is 1GiB"
-  assert_contains "$(cat "$client")" '"limits.memory": DEFAULT_LIMITS_MEMORY' \
-    "CLI create_instance sets limits.memory"
+  assert_contains "$(cat "$client")" '"limits.memory": opts.limits_memory' \
+    "CLI create_instance sets limits.memory from opts"
+  assert_file_exists "$ROOT/cli/src/memory.rs" "memory parse module exists"
+  assert_contains "$(cat "$ROOT/cli/src/cmd/up.rs")" "memory:" \
+    "up supports --memory"
+  assert_contains "$(cat "$ROOT/cli/src/cmd/execute.rs")" "memory:" \
+    "execute supports --memory"
+  assert_contains "$(cat "$ROOT/cli/src/cmd/up.rs")" "allows_warm_claim" \
+    "up skips warm claim for larger memory"
 }
 
 test_cli_unit() {

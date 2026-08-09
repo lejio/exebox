@@ -23,11 +23,23 @@ log:
   maxAge: 3
   compress: true
 
+{% set use_wildcard = (pangolin_acme_challenge | default('http')) == 'dns' or (pangolin_prefer_wildcard_cert | default(false) | bool) %}
 certificatesResolvers:
   letsencrypt:
     acme:
+{% if pangolin_acme_challenge | default('http') == 'dns' %}
+      dnsChallenge:
+        provider: "{{ pangolin_acme_dns_provider }}"
+{% if pangolin_acme_dns_resolvers | default([]) | length > 0 %}
+        resolvers:
+{% for r in pangolin_acme_dns_resolvers %}
+          - "{{ r }}"
+{% endfor %}
+{% endif %}
+{% else %}
       httpChallenge:
         entryPoint: web
+{% endif %}
       email: "{{ pangolin_letsencrypt_email }}"
       storage: "/letsencrypt/acme.json"
       caServer: "https://acme-v02.api.letsencrypt.org/directory"
@@ -43,6 +55,12 @@ entryPoints:
     http:
       tls:
         certResolver: "letsencrypt"
+{% if use_wildcard %}
+        domains:
+          - main: "{{ pangolin_base_domain }}"
+            sans:
+              - "*.{{ pangolin_base_domain }}"
+{% endif %}
       encodedCharacters:
         allowEncodedSlash: true
         allowEncodedQuestionMark: true

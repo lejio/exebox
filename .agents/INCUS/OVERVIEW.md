@@ -83,13 +83,27 @@ The [`exebox` CLI](../CLI/OVERVIEW.md) creates instances with:
 
 - Incus type `virtual-machine` when the worker has KVM; `container` otherwise (same profile / SSH path)
 - Opaque Incus instance name `ebx-<8hex>` (stable); human alias in `user.exebox.name` / hub SQLite
-- Config keys: `limits.memory` (`1GiB`), `user.exebox.name`, `user.exebox.hostname`, `user.exebox.instance_type`, `user.exebox.pool` (`assigned` or `warm`), `cloud-init.user-data` (SSH key + hostname)
+- Config keys: `limits.memory` (`1GiB` default; `2GiB` / `4GiB` via CLI/API), `user.exebox.memory`, `user.exebox.name`, `user.exebox.hostname`, `user.exebox.instance_type`, `user.exebox.pool` (`assigned` or `warm`), `cloud-init.user-data` (SSH key + hostname)
 
 **Warm pool:** each worker’s `exebox-pool` agent keeps ~25% of RAM capacity as ready `ebx-<hex>` instances. `exebox up` claims one (PATCH markers + key inject, **no rename**) when available. See [POOL.md](POOL.md).
 
 Dashboard lists Running/Ready **assigned** instances (warm stock is filtered out). Coding agents create/claim via the hub Agent API — see [WEB/AGENT_API.md](../WEB/AGENT_API.md).
 
-Browser HTTPS for `<name>.exebox.dev` is not wired yet (wildcard DNS hits the hub; Pangolin per-env HTTP is a later slice).
+### Guest HTTPS (`https://<name>.exebox.dev`)
+
+Wildcard DNS `*` → hub is a prerequisite ([PANGOLIN/OVERVIEW.md](../PANGOLIN/OVERVIEW.md)). On sandbox create (`exebox up` or Agent API), Exebox creates a Pangolin **HTTP** resource:
+
+| Field | Value |
+|-------|--------|
+| Resource name | `guest-<alias>` |
+| Subdomain | `<alias>` → `https://<alias>.<base>` |
+| Target | guest `incusbr0` IPv4 on the worker Newt site |
+| Port | `80` by default (`guest_http_port` / `EXEBOX_GUEST_HTTP_PORT`) |
+| SSO | **disabled** (public, like `agent.<base>`) |
+
+Reserved aliases (cannot be sandbox names): `app`, `agent`, `api`, `pangolin`, `www`. Delete on `exebox down` / Agent DELETE / dashboard purge. The guest must listen on the target port; Exebox does not start an HTTP server inside the sandbox.
+
+TLS: prefer a `*.exebox.dev` wildcard via DNS-01 (see [PANGOLIN/OVERVIEW.md](../PANGOLIN/OVERVIEW.md#wildcard-tls-guest-https)); otherwise Traefik issues a fresh HTTP-01 cert per sandbox name (slow / browser warnings until ACME completes).
 
 ## Listen address
 
@@ -98,7 +112,18 @@ Incus binds `core.https_address` to `127.0.0.1:8443` only. Workers do not open 8
 ## Storage / network defaults
 
 - Pool: `default`, driver `dir`
-- Bridge: `incusbr0` (IPv4 auto, IPv6 off)
+- Bridge: `incusbr0` (IPv4 auto + `ipv4.nat=true`, IPv6 off)
 - Default profile: root disk on `default` + `eth0` on `incusbr0`
 - Profile `exebox`: same devices + `limits.memory=1GiB` (used by CLI `exebox up`; CPU oversubscribed)
 - Image remote: `images:` → linuxcontainers.org simplestreams
+
+### Guest egress (UFW)
+
+Phase 1 `base` enables UFW with **deny routed**. That drops Incus bridge FORWARD for TCP/UDP (ICMP echo can still pass via `ufw-before-forward`), so guests ping `1.1.1.1` but DNS/HTTPS time out. The `incus` role adds:
+
+```text
+ufw route allow in on incusbr0 out on <uplink>
+ufw route allow in on <uplink> out on incusbr0
+```
+
+plus `net.ipv4.ip_forward=1`. Incus nftables (`inet incus`) owns MASQUERADE when `ipv4.nat=true`. Re-run `./infra/scripts/bootstrap.sh --incus` on workers after pulling this.

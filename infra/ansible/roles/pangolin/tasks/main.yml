@@ -8,6 +8,21 @@
       Set pangolin_server_secret in inventory/group_vars/hubs/secrets.yml
       (copy secrets.yml.example; openssl rand -hex 32).
 
+- name: Require DNS-01 credentials when using wildcard ACME
+  when: (pangolin_acme_challenge | default('http')) == 'dns'
+  ansible.builtin.assert:
+    that:
+      - pangolin_acme_dns_provider is defined
+      - pangolin_acme_dns_provider | length > 0
+      - pangolin_acme_dns_env is defined
+      - pangolin_acme_dns_env | length > 0
+    fail_msg: >-
+      pangolin_acme_challenge is 'dns' but DNS provider env is missing.
+      Set pangolin_acme_dns_provider (e.g. cloudflare / ionos) and
+      pangolin_acme_dns_env in inventory/group_vars/hubs/secrets.yml
+      (see secrets.yml.example). For Cloudflare: CLOUDFLARE_DNS_API_TOKEN
+      with Zone:DNS:Edit on the base domain.
+
 - name: Install Docker Engine
   ansible.builtin.include_tasks: docker.yml
   when: ansible_os_family == "Debian"

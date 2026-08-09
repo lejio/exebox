@@ -34,10 +34,14 @@ ansible-playbook playbooks/pangolin.yml -i inventory/hosts.yml
 2. Install Docker Engine + Compose plugin: remove any `*docker*` apt source fragments first (apt is broken while Signed-By conflicts), then add the official Docker repo; enable `docker`; add admin user to `docker` group
 3. UFW: `80/tcp`, `443/tcp`, `51820/udp`, `21820/udp`, plus `pangolin_raw_tcp_ports` (`9443`–`9445` for Incus remotes; avoid `8443` — Gerbil SNI)
 4. Create `/opt/pangolin` layout
-5. Template `docker-compose.yml` (including raw TCP port publishes), `config/config.yml` (`enable_integration_api: true`, `allow_raw_resources: true`), Traefik static + dynamic configs (dashboard + `api.exebox.dev` → port 3003 + `tcp-<port>` entrypoints for each `pangolin_raw_tcp_ports` value)
+5. Template `docker-compose.yml` (including raw TCP port publishes + optional Traefik DNS-01 env), `config/config.yml` (`enable_integration_api: true`, `allow_raw_resources: true`, optional `prefer_wildcard_cert`), Traefik static + dynamic configs (dashboard + `api.exebox.dev` → port 3003 + `tcp-<port>` entrypoints; DNS-01 / `*.base` when `pangolin_acme_challenge: dns`)
 6. `docker compose up -d`; wait for Pangolin API health
 
-Defaults: [`roles/pangolin/defaults/main.yml`](../../infra/ansible/roles/pangolin/defaults/main.yml) (`exebox.dev`, `pangolin.exebox.dev`, `api.exebox.dev`, LE email, image tags).
+Defaults: [`roles/pangolin/defaults/main.yml`](../../infra/ansible/roles/pangolin/defaults/main.yml) (`exebox.dev`, `pangolin.exebox.dev`, `api.exebox.dev`, LE email, `pangolin_acme_challenge: http`, image tags).
+
+### Wildcard TLS (optional, for guest HTTPS)
+
+See [OVERVIEW.md](OVERVIEW.md#wildcard-tls-guest-https). Set `pangolin_acme_challenge: dns` + `pangolin_acme_dns_env` in `secrets.yml`, then re-run `--pangolin`.
 
 ### Post-install (once)
 

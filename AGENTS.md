@@ -52,6 +52,7 @@ scripts/git-hooks/ # forbid-secrets, web-check
     ANSIBLE.md     # exebox_web + provisioner roles, --dashboard
     PROVISIONER.md # Add Server jobs, provider registry, fleet
     AGENT_API.md   # agent.<base> sandbox API for coding agents
+    SITE.md        # Vercel marketing at apex + docs (site/)
   CLI/
     OVERVIEW.md    # exebox Rust CLI — up/ssh/down (VM or container)
   LOCAL/

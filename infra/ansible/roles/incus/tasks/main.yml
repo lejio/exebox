@@ -38,6 +38,9 @@
 - name: Initialize Incus daemon
   ansible.builtin.include_tasks: init.yml
 
+- name: Allow guest egress through UFW (Incus bridge NAT)
+  ansible.builtin.include_tasks: network.yml
+
 - name: Trust Exebox webapp client certificate
   ansible.builtin.include_tasks: trust.yml
 

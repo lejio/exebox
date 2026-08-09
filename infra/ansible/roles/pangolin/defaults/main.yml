@@ -6,6 +6,23 @@ pangolin_dashboard_domain: pangolin.exebox.dev
 pangolin_api_domain: api.exebox.dev
 pangolin_letsencrypt_email: geneisjuan@gmail.com
 
+# ACME challenge: http (default, per-hostname certs) or dns (wildcard *.base).
+# DNS-01 is required for guest HTTPS at scale — set pangolin_acme_challenge: dns
+# and pangolin_acme_dns_env in hubs/secrets.yml (see secrets.yml.example).
+pangolin_acme_challenge: http
+# Traefik/lego provider code (cloudflare, ionos, …):
+# https://doc.traefik.io/traefik/https/acme/#providers
+pangolin_acme_dns_provider: cloudflare
+# Optional custom resolvers for dnsChallenge:
+pangolin_acme_dns_resolvers: []
+# Prefer *.baseDomain certs for Pangolin-generated resource routers.
+# When unset, enabled automatically if pangolin_acme_challenge == dns.
+# pangolin_prefer_wildcard_cert: true
+# Env vars for the DNS provider — set in secrets.yml, never commit:
+# pangolin_acme_dns_env:
+#   CLOUDFLARE_DNS_API_TOKEN: "…"
+pangolin_acme_dns_env: {}
+
 # Image tags — bump intentionally
 pangolin_image: docker.io/fosrl/pangolin:latest
 pangolin_gerbil_image: docker.io/fosrl/gerbil:latest

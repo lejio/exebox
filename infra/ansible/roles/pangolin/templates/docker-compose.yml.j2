@@ -47,6 +47,12 @@ services:
         condition: service_healthy
     command:
       - --configFile=/etc/traefik/traefik_config.yml
+{% if pangolin_acme_challenge | default('http') == 'dns' and (pangolin_acme_dns_env | default({}) | length > 0) %}
+    environment:
+{% for key, value in pangolin_acme_dns_env.items() %}
+      {{ key }}: {{ value | to_json }}
+{% endfor %}
+{% endif %}
     volumes:
       - ./config/traefik:/etc/traefik:ro
       - ./config/letsencrypt:/letsencrypt

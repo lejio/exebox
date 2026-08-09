@@ -64,6 +64,17 @@ pub async fn run(args: DownArgs) -> Result<()> {
     let ssh_path = ssh_config::default_ssh_config_path();
     ssh_config::remove_host(&ssh_path, &hostname)?;
 
+    if let Some(ref pangolin) = cfg.pangolin {
+        match crate::pangolin::GuestHttpsClient::new(pangolin) {
+            Ok(client) => {
+                if let Err(e) = client.delete(&args.name, &cfg.domain).await {
+                    eprintln!("warning: guest HTTPS cleanup failed: {e:#}");
+                }
+            }
+            Err(e) => eprintln!("warning: pangolin client: {e:#}"),
+        }
+    }
+
     println!("Removed {hostname}");
     Ok(())
 }

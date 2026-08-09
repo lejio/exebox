@@ -31,6 +31,8 @@ ansible-playbook playbooks/exebox_provisioner.yml -i inventory/hosts.yml
 6. Pangolin Integration API: ensure **local** site, HTTP resource `app` + target `exebox-web:3080` + grant org users (SSO)
 7. Pangolin HTTP resource `agent` + target `exebox-web:3080` with **SSO disabled** (Agent API Bearer keys)
 
+Apex marketing is **not** a Pangolin resource — deploy [`site/`](../../site/) on Vercel ([SITE.md](SITE.md)).
+
 ## Role tasks (`exebox_provisioner`)
 
 1. Install `/opt/exebox/provisioner` (build TypeScript)

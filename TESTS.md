@@ -51,6 +51,10 @@ tests/
     test_web.sh
     test_incus_map.mts
     test_arch.mts
+    test_group_filter.mts
+    test_mail.mts
+    test_agent_api.mts
+    test_guest_https.mts
   provisioner/
     test_provisioner.sh
     test_provisioner.mjs
@@ -116,11 +120,12 @@ Protects [`infra/scripts/deploy.sh`](infra/scripts/deploy.sh) (full-stack wrappe
 | `test_incus_syntax` | `playbooks/incus.yml` passes `--syntax-check` against fixture inventory |
 | `test_exebox_web_syntax` | `playbooks/exebox_web.yml` passes `--syntax-check` against fixture inventory |
 | `test_pangolin_integration_api_templates` | Pangolin templates enable Integration API and route `api` host → port 3003 |
-| `test_incus_preseed_template` | Incus preseed listens on `127.0.0.1:8443` with `dir` pool |
+| `test_incus_preseed_template` | Incus preseed listens on `127.0.0.1:8443` with `dir` pool; `network.yml` UFW bridge↔uplink forward for guest egress |
 | `test_incus_cli_prep` | Incus role adds `images:` remote, `exebox` profile with `limits.memory=1GiB` (no `limits.cpu`), `ssh_jump` metadata for CLI |
 | `test_incus_pool_agent` | Warm-pool defaults (`incus_pool_*`, `incus_operator_pubkey*`), `pool.yml` + agent/service/timer + operator_pubkey task; `pool-agent.py --self-test` capacity math + warming reclaim / operator_pubkey parse / no guest apt openssh |
 | `test_pangolin_raw_tcp_ports_template` | Gerbil compose publishes Incus raw TCP ports `9443`–`9452` (not `8443`); Traefik has `tcp-<port>` entrypoints |
-| `test_exebox_web_defaults` | Dashboard defaults: port 3080, subdomain `app`, Docker on `pangolin` network, fleet merge + worker-settings + compute-groups + mail paths + provisioner socket; Pangolin env in web.env; role-based SSO grant; `disable_user_create_org: true`; creates local Pangolin site |
+| `test_pangolin_wildcard_acme_templates` | DNS-01 / `*.base` wildcard ACME: defaults HTTP-01, Traefik `dnsChallenge` + wildcard SAN, Pangolin `prefer_wildcard_cert`, compose DNS env, role assert + secrets example |
+| `test_exebox_web_defaults` | Dashboard defaults: port 3080, subdomain `app`, Docker on `pangolin` network, fleet merge + worker-settings + compute-groups + mail paths + provisioner socket; Pangolin env in web.env; role-based SSO grant; `disable_user_create_org: true`; creates local Pangolin site; apex marketing is Vercel (`site/`), not a Pangolin landing resource |
 | `test_exebox_provisioner_role` | `exebox_provisioner` defaults (SQLite `db_path`, worker-settings/compute-groups migration paths, mail, `EXEBOX_DB_PATH` in env template) + playbook syntax-check |
 
 Fixture inventory: [`tests/fixtures/inventory/hosts.yml`](tests/fixtures/inventory/hosts.yml) (worker + hub groups). Does not converge roles on live hosts.
@@ -142,8 +147,10 @@ No `apply`. Work dir is a temp copy so the real tree is not polluted.
 | `test_arch_labels` | `arch.ts` maps `amd64`/`arm64` to display labels `x86` / `ARM` |
 | `test_group_filter` | `groups/filter.ts` filters workers/environments by all / ungrouped / group id |
 | `test_mail_template` | Exebox invite email subject/HTML/text include Accept invitation + invite link |
-| `test_agent_api` | Agent API helpers: Bearer auth accept/reject/503, reserved aliases, warm claim PATCH config, placement prefer-warm/kvm→vm, exec body + record-output shape, netalloc, OpenAPI paths |
-| `test_brand_assets` | Light/dark logo SVGs exist; tab `icon.svg` matches light-mode (black) mark; full-height sidebar (`h-svh`) with collapse in header and theme at bottom; collapsed nav icons centered in square hit targets; shadcn Textarea + mail Select; routes (machines/environments/groups/members/activity/mail); metrics history + events APIs; Edit worker modal + PATCH route present; environment purge UI + DELETE/purge API routes; Agent API `/api/v1` routes + auth + Pangolin agent resource tasks |
+| `test_agent_api` | Agent API helpers: Bearer auth accept/reject/503, reserved aliases (incl. hub subdomains), warm claim PATCH config, placement prefer-warm/kvm→vm, memory parse (1/2/4GiB + warm skip), exec body + record-output shape, netalloc, OpenAPI paths |
+| `test_guest_https` | Guest HTTPS helpers: `guest-<alias>` resource name, URL shape, reserved subdomains (incl. `docs`) rejected by `validateAlias` |
+| `test_host_routing` | Apex vs `app.` host classification, Host header parsing, dashboard path redirects from marketing |
+| `test_brand_assets` | Light/dark logo SVGs exist; tab `icon.svg` matches light-mode (black) mark; full-height sidebar (`h-svh`) with collapse in header and theme at bottom; collapsed nav icons centered in square hit targets; shadcn Textarea + mail Select; dashboard routes under `(app)/`; hub `/site` preview + Vercel `site/` landing at `/` + middleware + large SVG isometric warehouse hero + GitHub CTA; metrics history + events APIs; Edit worker modal + PATCH route present; environment purge UI + DELETE/purge API routes; Agent API `/api/v1` routes + auth + Pangolin agent resource (apex landing is Vercel, not Pangolin); guest HTTPS helper wired into lifecycle + purge |
 
 ### `provisioner` — `tests/provisioner/test_provisioner.sh`
 
@@ -156,11 +163,11 @@ No `apply`. Work dir is a temp copy so the real tree is not polluted.
 | Test | What it asserts |
 |------|-----------------|
 | `test_cli_crate_layout` | `cli/Cargo.toml` + `src/main.rs` exist; package name `exebox` |
-| `test_cli_agents_doc` | `.agents/CLI/OVERVIEW.md` documents ProxyCommand SSH, container fallback, 1GiB RAM + shared CPU, `execute` / `Executing`+`Finished` status, `exebox/base/` aliases, ephemeral, warm pool / `ssh_ready` / parallel discovery; `.agents/INCUS/POOL.md` exists with `operator_pubkey` |
-| `test_cli_execute_bases_layout` | `execute`/`save`/`bases`/`guest_exec`/`base_alias` modules exist; main wires subcommands; client has local image + ephemeral; `wait_ready` tolerates first-boot `Stopped`; execute uses `ephemeral: false`; execute status (`Executing on` / `Finished`) + ssh `-q`; `up` has `--from` |
+| `test_cli_agents_doc` | `.agents/CLI/OVERVIEW.md` documents ProxyCommand SSH, container fallback, 1GiB default RAM + optional 2/4GiB via `--memory`, shared CPU, `execute` / `Executing`+`Finished` status, `exebox/base/` aliases, ephemeral, warm pool / `ssh_ready` / parallel discovery, guest HTTPS; `.agents/INCUS/POOL.md` exists with `operator_pubkey` |
+| `test_cli_execute_bases_layout` | `execute`/`save`/`bases`/`guest_exec`/`base_alias`/`pangolin`/`https` modules exist; main wires subcommands; client has local image + ephemeral; `wait_ready` tolerates first-boot `Stopped`; execute uses `ephemeral: false`; execute status (`Executing on` / `Finished`) + ssh `-q`; `up` has `--from`; up/down/`https` wire guest HTTPS |
 | `test_cli_warm_pool_bits` | `capacity`/`pool`/`resolve`/`discover` modules; `up` + ephemeral `execute` claim warm (`claim_warm`) without rename + `ebx-` cold create; shared parallel `discover_worker` (`JoinSet`); `ssh_ready` / `guest_ipv4` / inject-once / detached pool kick; `warm-`/`ebx-` reserved; pool agent creates `ebx-` + `ssh_ready` |
-| `test_incus_cli_ansible_bits` | Incus role has `images` remote, `exebox` profile `limits.memory=1GiB`, CLI create sets same; `ssh_jump` metadata |
-| `test_cli_unit` | `cargo test` — name/SSH/placement/`instance_type_for`/warm prefer + capacity/pool markers/`ssh_ready`/alias resolve/guest authorized_keys + inject-once + unlock verify/`lock_passwd: false`/init parse/`create_instance_body` memory + alias vs id / local/ephemeral/base alias/guest_exec quoting; shell asserts first-boot `Stopped` tolerance |
+| `test_incus_cli_ansible_bits` | Incus role has `images` remote, `exebox` profile `limits.memory=1GiB`, CLI create sets `opts.limits_memory` (default 1GiB; `--memory` 2/4); `ssh_jump` metadata |
+| `test_cli_unit` | `cargo test` — name/SSH/placement/`instance_type_for`/warm prefer + capacity/pool markers/`ssh_ready`/alias resolve/guest authorized_keys + inject-once + unlock verify/`lock_passwd: false`/init parse/`create_instance_body` memory (1/2/4GiB) + alias vs id / local/ephemeral/base alias/guest_exec quoting / Pangolin guest-HTTPS helpers / `parse_limits_memory`; shell asserts first-boot `Stopped` tolerance |
 
 ### `local` — `tests/local/test_local.sh`
 

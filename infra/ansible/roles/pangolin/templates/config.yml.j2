@@ -1,5 +1,6 @@
 # Managed by Ansible (exebox pangolin role)
 # https://docs.pangolin.net/
+{% set use_wildcard = (pangolin_acme_challenge | default('http')) == 'dns' or (pangolin_prefer_wildcard_cert | default(false) | bool) %}
 
 gerbil:
   start_port: 51820
@@ -14,6 +15,16 @@ app:
 domains:
   domain1:
     base_domain: "{{ pangolin_base_domain }}"
+{% if use_wildcard %}
+    prefer_wildcard_cert: true
+    cert_resolver: letsencrypt
+{% endif %}
+
+{% if use_wildcard %}
+traefik:
+  cert_resolver: letsencrypt
+  prefer_wildcard_cert: true
+{% endif %}
 
 server:
   secret: "{{ pangolin_server_secret }}"

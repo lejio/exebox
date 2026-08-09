@@ -6,7 +6,7 @@ Each worker runs an `exebox-pool` agent that keeps a stock of ready sandboxes so
 
 | Symbol | Formula / default |
 |--------|-------------------|
-| Slot size | 1 GiB RAM (`limits.memory`) |
+| Slot size | 1 GiB RAM (`limits.memory`) — warm stock only; CLI/API may cold-create 2GiB/4GiB |
 | Host reserve | 1 GiB |
 | `max` | `floor((host_total_RAM − 1 GiB) / 1 GiB)` |
 | `batch` | `max(1, floor(0.25 × max))` when `max ≥ 1`, else `0` |
@@ -25,7 +25,7 @@ Capacity is written to `/etc/exebox/incus/capacity` (JSON) on each agent run.
 
 Counted toward `total`: any instance with `user.exebox.*` config keys (warm + assigned + warming).
 
-Warm cloud-init does **not** apt-install packages (guest DNS is often flaky on first boot). The agent installs openssh from the **host** via `apt-get download` + `incus file push`.
+Warm cloud-init does **not** apt-install packages (guest DNS was often flaky when netplan listed the Incus bridge as primary resolver). Guest netplan now uses public DNS (`1.1.1.1` / `8.8.8.8`). The agent still installs openssh from the **host** via `apt-get download` + `incus file push`.
 
 ## Operator pubkey (warm pre-bake)
 

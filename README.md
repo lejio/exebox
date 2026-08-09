@@ -10,6 +10,8 @@ Self-hosted exe.dev-style sandbox pool.
 
 **Phase 4:** Ops dashboard on the hub (`app.<your-domain>`).
 
+**Marketing:** Public landing at apex (`exebox.dev`) via Vercel (`site/`); docs later on `docs.<your-domain>`.
+
 **Phase 5:** `exebox` CLI — create Incus VMs (KVM) or system containers (no KVM) from your laptop and SSH as `<name>.<your-domain>`.
 
 ## Layout
@@ -20,6 +22,7 @@ infra/
   ansible/       # base OS config + Pangolin hub role
   scripts/       # bootstrap.sh — apply TF → inventory → Ansible
 web/             # Next.js dashboard (see web/DESIGN.md)
+site/            # Vercel marketing landing (apex / docs later)
 cli/             # Rust exebox CLI (see .agents/CLI/OVERVIEW.md)
 local/           # Docker simulation (mock Incus + optional Pangolin hub)
 ```
@@ -132,7 +135,7 @@ exebox up other --from mybase
 exebox down mybox
 ```
 
-Details: [`.agents/CLI/OVERVIEW.md`](.agents/CLI/OVERVIEW.md). `https://mybox.exebox.dev` is not routed yet (SSH only).
+Details: [`.agents/CLI/OVERVIEW.md`](.agents/CLI/OVERVIEW.md). With Pangolin API credentials in config (`exebox init` reads hubs `secrets.yml`), `https://mybox.exebox.dev` is routed to the guest’s `:80` (SSO off). Serve something on that port inside the sandbox.
 
 ## Host roles
 

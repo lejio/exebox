@@ -6,6 +6,7 @@ networks:
     type: bridge
     config:
       ipv4.address: auto
+      ipv4.nat: "true"
       ipv6.address: none
 storage_pools:
   - name: "{{ incus_storage_pool }}"

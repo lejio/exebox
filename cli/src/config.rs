@@ -14,6 +14,15 @@ pub enum Transport {
     Https,
 }
 
+/// Pangolin Integration API credentials for guest HTTPS routing.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PangolinConfig {
+    /// e.g. `https://api.exebox.dev/v1`
+    pub api_base: String,
+    pub api_key: String,
+    pub org_id: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Config {
     pub client_cert: PathBuf,
@@ -30,6 +39,12 @@ pub struct Config {
     /// Reach Incus via SSH tunnel (default) or public hub remotes.
     #[serde(default)]
     pub transport: Transport,
+    /// Guest HTTP listen port for Pangolin target (default 80).
+    #[serde(default = "default_guest_http_port")]
+    pub guest_http_port: u16,
+    /// When set, `exebox up`/`down` manage `https://<name>.<domain>` via Pangolin.
+    #[serde(default)]
+    pub pangolin: Option<PangolinConfig>,
     pub workers: Vec<WorkerConfig>,
 }
 
@@ -44,6 +59,9 @@ fn default_profile() -> String {
 }
 fn default_guest_user() -> String {
     "ubuntu".into()
+}
+fn default_guest_http_port() -> u16 {
+    80
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

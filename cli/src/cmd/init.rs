@@ -129,12 +129,21 @@ pub async fn run(args: InitArgs) -> Result<()> {
         profile: "exebox".into(),
         guest_user: "ubuntu".into(),
         transport: crate::config::Transport::Ssh,
+        guest_http_port: 80,
+        pangolin: load_pangolin_secrets(&repo),
         workers,
     };
 
     let written = cfg.save()?;
     println!("Wrote {}", written.display());
     println!("Transport: ssh (local forward to worker Incus :8443)");
+    if cfg.pangolin.is_some() {
+        println!("Guest HTTPS: Pangolin Integration API configured");
+    } else {
+        println!(
+            "Guest HTTPS: skipped (no pangolin_api_key/org_id in hubs/secrets.yml)"
+        );
+    }
     println!("Workers:");
     for w in &cfg.workers {
         println!(
@@ -144,6 +153,11 @@ pub async fn run(args: InitArgs) -> Result<()> {
     }
     println!("Next: exebox up <name>");
     Ok(())
+}
+
+fn load_pangolin_secrets(repo: &Path) -> Option<crate::config::PangolinConfig> {
+    let path = repo.join("infra/ansible/inventory/group_vars/hubs/secrets.yml");
+    crate::pangolin::load_pangolin_from_secrets(&path)
 }
 
 fn find_repo_root() -> Option<PathBuf> {

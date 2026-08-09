@@ -24,6 +24,7 @@ Dashboard member invites: Pangolin `create-invite` (`sendEmail: false`) supplies
 | Integration API | `api.<base>` |
 | Exebox ops dashboard | `app.<base>` (Phase 4; see [WEB/OVERVIEW.md](../WEB/OVERVIEW.md)) |
 | Exebox Agent API | `agent.<base>` (Bearer keys; no SSO — see [WEB/AGENT_API.md](../WEB/AGENT_API.md)) |
+| Sandbox guest HTTPS | `<name>.<base>` (per-env HTTP resource; SSO off — see [INCUS/OVERVIEW.md](../INCUS/OVERVIEW.md#guest-https-httpsnameexeboxdev)) |
 | Let’s Encrypt email | set in hub Ansible vars / Pangolin config |
 
 Swagger UI: `https://api.<base>/v1/docs` (bare `https://api.<base>/` redirects there). Health: `https://api.<base>/v1`. Common routes: [docs.pangolin.net/manage/common-api-routes](https://docs.pangolin.net/manage/common-api-routes).
@@ -34,11 +35,37 @@ At the DNS host for your base domain, create A records pointing at the hub publi
 
 | Name | Type | Value |
 |------|------|-------|
+| `@` / apex | A/CNAME | **Vercel** (marketing `site/`; not the hub) |
+| `www` | CNAME | Vercel |
+| `docs` | CNAME | Vercel (when docs ship) |
 | `pangolin` | A | hub public IP |
 | `api` | A | hub public IP (or covered by `*`) |
 | `*` | A | hub public IP |
 
-Without these, Traefik cannot issue certificates and the dashboard / Integration API will not load.
+Without hub records for `pangolin` / `api` / `*`, Traefik cannot issue certificates and the dashboard / Integration API will not load. Apex is intentionally off-hub.
+
+### Wildcard TLS (guest HTTPS)
+
+Default ACME is **HTTP-01** (one Let’s Encrypt cert per hostname). That works for `pangolin.` / `app.` / `api.`, but each new sandbox subdomain waits on a new cert (and may show a browser TLS warning until it succeeds).
+
+For `https://<name>.exebox.dev` at scale, switch to **DNS-01** + `prefer_wildcard_cert` so Traefik holds `*.exebox.dev`:
+
+1. Put in hubs `secrets.yml` (see `secrets.yml.example`):
+
+```yaml
+pangolin_acme_challenge: dns
+pangolin_acme_dns_provider: cloudflare
+pangolin_acme_dns_env:
+  CLOUDFLARE_DNS_API_TOKEN: "…"   # Zone:DNS:Edit (+ Zone:Read) on exebox.dev
+```
+
+Keep the `*` A record **DNS-only** (grey cloud), not proxied. Token: Cloudflare dashboard → My Profile → API Tokens → Create Token (or custom with Zone DNS Edit on `exebox.dev`).
+
+2. `./infra/scripts/bootstrap.sh --pangolin`
+3. If old HTTP-01 certs stick: `sudo rm /opt/pangolin/config/letsencrypt/acme.json` then `docker compose up -d` in `/opt/pangolin`
+4. Confirm Traefik logs / `acme.json` show `*.exebox.dev`
+
+Pangolin upstream: [wildcard domains](https://docs.pangolin.net/self-host/advanced/wild-card-domains).
 
 ## Ports (UFW on hub)
 
@@ -86,6 +113,9 @@ Gitignored [`infra/ansible/inventory/group_vars/hubs/secrets.yml`](../../infra/a
 | `pangolin_server_secret` | hub stack | `openssl rand -hex 32` |
 | `pangolin_api_key` | `--newt` / agent API | Dashboard → Organization → API Keys |
 | `pangolin_org_id` | `--newt` / agent API | Org settings / URL path |
+| `pangolin_acme_challenge` | Traefik ACME | `http` (default) or `dns` for wildcard |
+| `pangolin_acme_dns_provider` | Traefik | lego code e.g. `cloudflare`, `ionos` |
+| `pangolin_acme_dns_env` | Traefik container env | e.g. `CLOUDFLARE_DNS_API_TOKEN` / `IONOS_API_KEY` |
 
 Copy from `secrets.yml.example`. Never commit the real file.
 

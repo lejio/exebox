@@ -3,6 +3,7 @@ use crate::cloudinit;
 use crate::config::Config;
 use crate::discover::discover_worker;
 use crate::incus::{CreateInstanceOpts, ImageSource, IncusClient};
+use crate::memory::{self, DEFAULT_LIMITS_MEMORY};
 use crate::name::validate_name;
 use crate::netalloc::{allocate_guest_ip, parse_gateway_cidr, static_network_config};
 use crate::placement::{instance_type_for, pick_worker, placement_arch};
@@ -37,6 +38,10 @@ pub struct UpArgs {
     /// Force instance type: `vm` or `container` (default: vm if worker.kvm, else container)
     #[arg(long, value_name = "vm|container")]
     r#type: Option<String>,
+
+    /// RAM limit: 1, 2, or 4 (GiB). Default 1. Sizes above 1GiB skip warm-pool claim.
+    #[arg(long, value_name = "1|2|4")]
+    memory: Option<String>,
 }
 
 pub async fn run(args: UpArgs) -> Result<()> {
@@ -44,6 +49,10 @@ pub async fn run(args: UpArgs) -> Result<()> {
     if args.from.is_some() && args.image.is_some() {
         bail!("use either --from <base> or --image <alias>, not both");
     }
+    let limits_memory = match &args.memory {
+        Some(raw) => memory::parse_limits_memory(raw)?,
+        None => DEFAULT_LIMITS_MEMORY,
+    };
     let cfg = Config::load()?;
     let cert = Config::expand_home(&cfg.client_cert);
     let key = Config::expand_home(&cfg.client_key);
@@ -110,9 +119,10 @@ pub async fn run(args: UpArgs) -> Result<()> {
             online.iter().any(|n| n == name)
         }
     };
-    // Warm claim only for default/simplestreams creates — not when launching from a base.
+    // Warm claim only for default 1GiB + simplestreams creates — not bases / larger RAM.
+    let use_warm = base_full.is_none() && memory::allows_warm_claim(limits_memory);
     let has_warm = |name: &str| {
-        if base_full.is_some() {
+        if !use_warm {
             return false;
         }
         warm_by_worker
@@ -176,13 +186,13 @@ pub async fn run(args: UpArgs) -> Result<()> {
         "container"
     };
 
-    let warm_candidates = if base_full.is_some() {
-        Vec::new()
-    } else {
+    let warm_candidates = if use_warm {
         warm_by_worker
             .get(&worker.name)
             .cloned()
             .unwrap_or_default()
+    } else {
+        Vec::new()
     };
     let claimed_id = pool::claim_warm(
         &client,
@@ -244,7 +254,7 @@ pub async fn run(args: UpArgs) -> Result<()> {
         };
 
         println!(
-            "Creating {kind} '{instance_id}' as '{}' on {} (image {}, profile {}, ip {guest_ip}/{prefix})…",
+            "Creating {kind} '{instance_id}' as '{}' on {} (image {}, profile {}, memory {limits_memory}, ip {guest_ip}/{prefix})…",
             args.name, worker.name, image_label, cfg.profile
         );
         let opts = CreateInstanceOpts {
@@ -257,6 +267,7 @@ pub async fn run(args: UpArgs) -> Result<()> {
             network_config: &network_config,
             hostname: &hostname,
             ephemeral: false,
+            limits_memory,
         };
         client
             .create_instance(&opts)
@@ -337,7 +348,44 @@ pub async fn run(args: UpArgs) -> Result<()> {
     println!("Guest IPv4: {ip} (via {})", worker.ssh_jump);
     println!("SSH:  ssh {user}@{hostname}", user = cfg.guest_user);
     println!("  or: exebox ssh {}", args.name);
-    println!();
-    println!("Note: https://{hostname} is not routed yet (Pangolin HTTP comes later).");
+
+    if let Some(ref pangolin) = cfg.pangolin {
+        match crate::pangolin::GuestHttpsClient::new(pangolin) {
+            Ok(client) => {
+                println!("Routing https://{hostname} via Pangolin…");
+                match client
+                    .ensure(
+                        &args.name,
+                        &worker.name,
+                        &ip,
+                        &cfg.domain,
+                        cfg.guest_http_port,
+                    )
+                    .await
+                {
+                    Ok(url) => {
+                        println!("HTTPS: {url}  (guest :{})", cfg.guest_http_port);
+                    }
+                    Err(e) => {
+                        eprintln!("warning: guest HTTPS route failed: {e:#}");
+                        println!(
+                            "HTTPS: https://{hostname} (route not ready — serve :{})",
+                            cfg.guest_http_port
+                        );
+                    }
+                }
+            }
+            Err(e) => {
+                eprintln!("warning: pangolin client: {e:#}");
+            }
+        }
+    } else {
+        println!();
+        println!(
+            "Note: https://{hostname} not routed — run `exebox init --force` with \
+             pangolin_api_key/org_id in secrets.yml (guest listens on :{}).",
+            cfg.guest_http_port
+        );
+    }
     Ok(())
 }

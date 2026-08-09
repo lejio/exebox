@@ -14,15 +14,17 @@ Workers are not involved in serving the UI. The BFF talks to each worker’s Inc
 
 | Purpose | Hostname |
 |---------|----------|
-| Dashboard UI | `app.<base>` |
+| Marketing (public) | `<base>` / `www.<base>` — **Vercel** ([SITE.md](SITE.md)) |
+| Docs (future) | `docs.<base>` — **Vercel** (not built yet) |
+| Dashboard UI | `app.<base>` (Pangolin SSO) |
 | Agent API | `agent.<base>` (Bearer API key; no SSO) |
 | Auth / IdP | `pangolin.<base>` (SSO redirect) |
 
-DNS: covered by existing `*.<base>` → hub public IP.
+DNS: apex / `www` / (later) `docs` → Vercel; `app` / `agent` / `pangolin` / `api` / `*` → hub.
 
 ## App shell & routes
 
-Collapsible left sidebar (icons-only when collapsed; `localStorage.sidebarCollapsed`). Full viewport height (`sticky` + `h-svh`). Collapse control in the header; theme toggle at the bottom. When collapsed, nav links are square (`h-9 w-9`) with centered icons (no label gap) so hover/active backgrounds frame the glyph. Grouped nav:
+Collapsible left sidebar (icons-only when collapsed; `localStorage.sidebarCollapsed`). Full viewport height (`sticky` + `h-svh`). Collapse control in the header; theme toggle at the bottom. When collapsed, nav links are square (`h-9 w-9`) with centered icons (no label gap) so hover/active backgrounds frame the glyph. Grouped nav (served on **`app.<base>`** only; apex rewrites to the marketing site):
 
 | Group | Route | Content |
 |-------|-------|---------|
@@ -33,6 +35,8 @@ Collapsible left sidebar (icons-only when collapsed; `localStorage.sidebarCollap
 | Organization | `/members` | Org users + Pangolin invite |
 | Organization | `/activity` | Hub audit events (groups, workers, jobs, mail) |
 | Settings | `/settings/mail` | Third-party mail (Resend) for invites |
+
+**Apex marketing:** Production landing is the Vercel app in [`site/`](../../site/) ([SITE.md](SITE.md)). Hub `web/` keeps `/site` as a local preview; middleware still rewrites an accidental apex Host on the hub to that preview. Dashboard routes live under `web/src/app/(app)/`.
 
 Theme toggle lives at the bottom of the sidebar; collapse/expand is in the header. Group filter (All / Ungrouped / named group) filters Overview, Machines, and Environments.
 
@@ -115,5 +119,7 @@ The worker **name** in the list is not a link (reserved for future per-machine p
 HTTP resource `exebox-app`, subdomain `app`, target = **local site** → `exebox-web:3080` (Docker DNS). Org users are granted access; the **Member** role (or first non-admin role) is also granted so invitees get SSO without re-running Ansible. Pangolin flag `disable_user_create_org: true`.
 
 HTTP resource `exebox-agent`, subdomain `agent`, same target, **SSO disabled** — Agent Sandbox API (`/api/v1/*`) authenticates with Bearer keys. See [AGENT_API.md](AGENT_API.md).
+
+Per-sandbox **guest HTTPS** resources (`guest-<alias>`, subdomain `<alias>`, SSO off → guest `:80` on the worker Newt site) are created at runtime by the CLI / Agent API, not by Ansible. See [INCUS/OVERVIEW.md](../INCUS/OVERVIEW.md#guest-https-httpsnameexeboxdev). Reserved guest subdomains include `app`, `agent`, `api`, `pangolin`, `www`, `docs`.
 
 `--dashboard` creates a Pangolin local site named after the hub inventory hostname when none exists yet, and installs `exebox-provisioner`.

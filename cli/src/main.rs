@@ -9,9 +9,11 @@ mod discover;
 mod guest_exec;
 mod guest_setup;
 mod incus;
+mod memory;
 mod name;
 mod netalloc;
 mod placement;
+mod pangolin;
 mod pool;
 mod resolve;
 mod ssh_config;
@@ -49,6 +51,8 @@ enum Commands {
     Save(cmd::save::SaveArgs),
     /// List or remove saved base images
     Bases(cmd::bases::BasesArgs),
+    /// Ensure Pangolin guest HTTPS for an existing sandbox
+    Https(cmd::https::HttpsArgs),
 }
 
 #[tokio::main]
@@ -63,5 +67,6 @@ async fn main() -> Result<()> {
         Commands::Execute(args) => cmd::execute::run(args).await,
         Commands::Save(args) => cmd::save::run(args).await,
         Commands::Bases(args) => cmd::bases::run(args).await,
+        Commands::Https(args) => cmd::https::run(args).await,
     }
 }

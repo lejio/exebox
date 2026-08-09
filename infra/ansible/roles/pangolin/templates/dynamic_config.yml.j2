@@ -1,3 +1,4 @@
+{% set use_wildcard = (pangolin_acme_challenge | default('http')) == 'dns' or (pangolin_prefer_wildcard_cert | default(false) | bool) %}
 http:
   middlewares:
     badger:
@@ -33,6 +34,12 @@ http:
         - badger
       tls:
         certResolver: letsencrypt
+{% if use_wildcard %}
+        domains:
+          - main: "{{ pangolin_base_domain }}"
+            sans:
+              - "*.{{ pangolin_base_domain }}"
+{% endif %}
 
     api-router:
       rule: "Host(`{{ pangolin_dashboard_domain }}`) && PathPrefix(`/api/v1`)"
@@ -43,6 +50,12 @@ http:
         - badger
       tls:
         certResolver: letsencrypt
+{% if use_wildcard %}
+        domains:
+          - main: "{{ pangolin_base_domain }}"
+            sans:
+              - "*.{{ pangolin_base_domain }}"
+{% endif %}
 
     ws-router:
       rule: "Host(`{{ pangolin_dashboard_domain }}`)"
@@ -53,6 +66,12 @@ http:
         - badger
       tls:
         certResolver: letsencrypt
+{% if use_wildcard %}
+        domains:
+          - main: "{{ pangolin_base_domain }}"
+            sans:
+              - "*.{{ pangolin_base_domain }}"
+{% endif %}
 
     # Integration API (Bearer keys) — https://docs.pangolin.net/self-host/advanced/integration-api
     int-api-router-redirect:
@@ -72,6 +91,12 @@ http:
         - int-api-root-to-docs
       tls:
         certResolver: letsencrypt
+{% if use_wildcard %}
+        domains:
+          - main: "{{ pangolin_base_domain }}"
+            sans:
+              - "*.{{ pangolin_base_domain }}"
+{% endif %}
 
     int-api-router:
       rule: "Host(`{{ pangolin_api_domain }}`)"
@@ -80,6 +105,12 @@ http:
         - websecure
       tls:
         certResolver: letsencrypt
+{% if use_wildcard %}
+        domains:
+          - main: "{{ pangolin_base_domain }}"
+            sans:
+              - "*.{{ pangolin_base_domain }}"
+{% endif %}
 
   services:
     next-service:

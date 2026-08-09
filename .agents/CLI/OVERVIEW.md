@@ -27,8 +27,9 @@ cargo build --release --manifest-path cli/Cargo.toml
 | `exebox save <name> --as <alias>` | Publish a sandbox as a reusable local base image |
 | `exebox bases` | List saved bases across workers |
 | `exebox bases rm <alias>` | Delete a saved base (image removed when last alias) |
+| `exebox https <name>` | Ensure Pangolin route `https://<name>.<domain>` → guest `:80` (for sandboxes created before routing, or after IP change) |
 
-`exebox up` options: `--worker`, `--image`, `--from <base>`, `--type vm|container` (default from `worker.kvm`). `--from` and `--image` are mutually exclusive.
+`exebox up` options: `--worker`, `--image`, `--from <base>`, `--type vm|container` (default from `worker.kvm`), `--memory 1|2|4` (GiB; default `1`). `--from` and `--image` are mutually exclusive. `--memory` above `1` skips warm-pool claim (warm stock is always 1GiB).
 
 ### Execute
 
@@ -68,7 +69,8 @@ exebox bases rm mybase
 5. **Warm claim (fast path)** — PATCH pool markers on an existing `ebx-<hex>` (no rename). Single `instance_state` for IPv4 (no ready poll). If `user.exebox.ssh_ready=1`, skip guest SSH setup (operator pubkey was pre-baked by the pool agent). Else one-shot key inject (no 2s re-lock sleep). Pool refill is kicked detached.
 6. **Cold create** — allocate `ebx-<hex>`, wait for agent/IP, then install openssh via worker download + `incus file push`, unlock the guest user, inject `ssh_pubkey` (with re-lock retry). Cloud-init user-data sets `lock_passwd: false`.
 7. **Guest SSH** — managed SSH config uses `ProxyCommand` through the worker and a dedicated Exebox `known_hosts` (not only `~/.ssh/known_hosts`). `exebox up`/`down` run `ssh-keygen -R` for the guest IP/DNS so recreate-at-same-IP does not trip host-key mismatch.
-8. **Execute** — same worker placement (warm prefer unless `--from`); worker discovery runs **in parallel** (shared with `up`); ephemeral claims warm when available then `incus exec` + stop/delete; named runs `incus exec` on an existing sandbox. No guest openssh setup.
+8. **Guest HTTPS** — when `config.json` has `pangolin` (`api_base` / `api_key` / `org_id` from `exebox init` + hubs `secrets.yml`), `up` creates a Pangolin HTTP resource `guest-<name>` (subdomain `<name>`, SSO off) targeting `guest_ip:guest_http_port` (default **80**) on the worker’s Newt site. `down` deletes it. `exebox https <name>` re-creates/refreshes the route for an existing sandbox (e.g. created before Pangolin was configured). Wildcard DNS `*.exebox.dev` must already point at the hub.
+9. **Execute** — same worker placement (warm prefer unless `--from`); worker discovery runs **in parallel** (shared with `up`); ephemeral claims warm when available then `incus exec` + stop/delete; named runs `incus exec` on an existing sandbox. No guest openssh setup.
 
 ```
 # BEGIN EXEbox
@@ -96,17 +98,21 @@ Path (Linux): `~/.config/exebox/config.json`
 - `image` — default `ubuntu/24.04/cloud` (simplestreams)
 - `profile` — `exebox` (Ansible-managed on workers; `limits.memory=1GiB`, CPU shared)
 - `known_hosts` — sibling file used only for Incus API SSH tunnels
+- `pangolin` — optional `{ api_base, api_key, org_id }` for guest HTTPS (`exebox init` loads from hubs `secrets.yml` when present)
+- `guest_http_port` — Pangolin target port inside the guest (default `80`)
 
 `exebox init` reads `infra/ansible/inventory/hosts.yml` (or `--inventory`) and hub `ansible_host` for remote URLs.
 
 ## Resource limits
 
-Each sandbox gets **`limits.memory: 1GiB`** (profile + CLI create config). Worker CPU cores stay a **shared pool** — no `limits.cpu`, so envs oversubscribe and time-slice. RAM is the packing limit:
+Each sandbox gets **`limits.memory`** of **`1GiB` (default), `2GiB`, or `4GiB`** via `exebox up --memory` / Agent API `memory` (profile default remains `1GiB`; create config overrides). Worker CPU cores stay a **shared pool** — no `limits.cpu`, so envs oversubscribe and time-slice. RAM is the packing limit for warm stock:
 
+- Slot size for capacity math / warm pool: **1 GiB**
 - `max = floor((host_RAM − 1 GiB) / 1 GiB)`
 - Warm stock target per refill: `batch = max(1, floor(0.25 × max))`
+- Requests for **2GiB or 4GiB** always **cold-create** (skip warm claim) and set `limits.memory` + `user.exebox.memory` accordingly
 
-Workers run `exebox-pool` (systemd) to keep warm stock; `exebox up` claims a ready `ebx-<hex>` (or legacy `warm-<hex>`) instance when available (**PATCH only — no rename**), skips guest setup when `user.exebox.ssh_ready=1`, then kicks a refill (detached) when the last free warm is taken. Details: [`.agents/INCUS/POOL.md`](../INCUS/POOL.md). Human aliases starting with `warm-`, `ebx-`, or `ebxtmp-` are reserved.
+Workers run `exebox-pool` (systemd) to keep warm stock; `exebox up` claims a ready `ebx-<hex>` (or legacy `warm-<hex>`) instance when available and `--memory` is default/1GiB (**PATCH only — no rename**), skips guest setup when `user.exebox.ssh_ready=1`, then kicks a refill (detached) when the last free warm is taken. Details: [`.agents/INCUS/POOL.md`](../INCUS/POOL.md). Human aliases starting with `warm-`, `ebx-`, or `ebxtmp-` are reserved.
 
 ## Prerequisites
 
@@ -117,10 +123,10 @@ Workers run `exebox-pool` (systemd) to keep warm stock; `exebox up` claims a rea
 
 ## Out of scope (later)
 
-- Pangolin HTTP so `https://<name>.exebox.dev` serves the guest
 - Creating environments from `app.exebox.dev`
 - Per-user CLI certificates (still shared `exebox-web` identity)
 - QEMU TCG / systemd-nspawn / separate LXD as parallel runtimes
+- Multi-port / path-based guest publishing (single `:guest_http_port` target today)
 
 ## Tests
 
@@ -129,4 +135,4 @@ cargo test --manifest-path cli/Cargo.toml
 ./tests/run.sh cli
 ```
 
-Unit coverage: name validation, SSH config merge, worker placement (KVM prefer + non-KVM fallback + warm prefer), `instance_type_for`, inventory → workers parse, cloud-init snippet, create-instance `limits.memory=1GiB` / alias vs opaque id / local vs remote image / ephemeral flag, base alias `exebox/base/…`, guest `incus exec` shell quoting, alias resolve. Shell suite also asserts `wait_ready` tolerates first-boot `Stopped` and execute does not set Incus `ephemeral: true`.
+Unit coverage: name validation (incl. reserved hub subdomains), SSH config merge, worker placement (KVM prefer + non-KVM fallback + warm prefer), `instance_type_for`, inventory → workers parse, cloud-init snippet, create-instance `limits.memory` (default `1GiB`, optional `2GiB`/`4GiB` via `--memory`) / alias vs opaque id / local vs remote image / ephemeral flag, base alias `exebox/base/…`, guest `incus exec` shell quoting, alias resolve, Pangolin guest-HTTPS helpers (`guest_resource_name`, secrets parse). Shell suite also asserts `wait_ready` tolerates first-boot `Stopped` and execute does not set Incus `ephemeral: true`.

@@ -37,6 +37,11 @@ import {
   isWarmReady,
   warmReadyNames,
 } from "../../web/src/lib/agent/pool.ts";
+import {
+  allowsWarmClaim,
+  DEFAULT_LIMITS_MEMORY,
+  parseLimitsMemory,
+} from "../../web/src/lib/agent/memory.ts";
 import type {
   IncusInstance,
   IncusWorkerConfig,
@@ -76,6 +81,8 @@ import type {
   assert.match(validateAlias("ebx-deadbeef") ?? "", /reserved/);
   assert.match(validateAlias("warm-abc") ?? "", /reserved/);
   assert.match(validateAlias("ebxtmp-1") ?? "", /reserved/);
+  assert.match(validateAlias("app") ?? "", /reserved/);
+  assert.match(validateAlias("agent") ?? "", /reserved/);
   assert.match(validateAlias("MyBox") ?? "", /lowercase/);
   assert.equal(isReservedInstancePrefix("ebx-aaaa"), true);
   assert.equal(isReservedInstancePrefix("ok"), false);
@@ -171,10 +178,30 @@ import type {
 }
 
 {
+  const def = parseLimitsMemory(undefined);
+  assert.equal(def.ok, true);
+  if (def.ok) assert.equal(def.value, DEFAULT_LIMITS_MEMORY);
+  const two = parseLimitsMemory(2);
+  assert.equal(two.ok, true);
+  if (two.ok) assert.equal(two.value, "2GiB");
+  const four = parseLimitsMemory("4GiB");
+  assert.equal(four.ok, true);
+  if (four.ok) assert.equal(four.value, "4GiB");
+  assert.equal(parseLimitsMemory(8).ok, false);
+  assert.equal(allowsWarmClaim("1GiB"), true);
+  assert.equal(allowsWarmClaim("2GiB"), false);
+  assert.equal(allowsWarmClaim("4GiB"), false);
+}
+
+{
   assert.equal(AGENT_OPENAPI.openapi, "3.0.3");
   assert.ok(AGENT_OPENAPI.paths["/sandboxes"]);
   assert.ok(AGENT_OPENAPI.paths["/exec"]);
   assert.ok(AGENT_OPENAPI.paths["/openapi.json"]);
+  const createProps =
+    AGENT_OPENAPI.paths["/sandboxes"].post.requestBody.content["application/json"]
+      .schema.properties;
+  assert.ok("memory" in createProps, "OpenAPI create body includes memory");
 }
 
 console.log("OK tests/web/test_agent_api");

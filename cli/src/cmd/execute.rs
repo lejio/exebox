@@ -6,6 +6,7 @@ use crate::config::Config;
 use crate::discover::discover_worker;
 use crate::guest_exec;
 use crate::incus::{CreateInstanceOpts, ImageSource, IncusClient};
+use crate::memory::{self, DEFAULT_LIMITS_MEMORY};
 use crate::name::validate_name;
 use crate::netalloc::{allocate_guest_ip, parse_gateway_cidr, static_network_config};
 use crate::placement::{instance_type_for, pick_worker, placement_arch};
@@ -38,6 +39,10 @@ pub struct ExecuteArgs {
     #[arg(long, value_name = "vm|container")]
     r#type: Option<String>,
 
+    /// RAM limit for ephemeral: 1, 2, or 4 (GiB). Default 1. Sizes above 1GiB skip warm claim.
+    #[arg(long, value_name = "1|2|4")]
+    memory: Option<String>,
+
     /// Command and arguments (use `--` before flags belonging to the command)
     #[arg(trailing_var_arg = true, allow_hyphen_values = true, required = true)]
     command: Vec<String>,
@@ -65,9 +70,13 @@ pub async fn run(args: ExecuteArgs) -> Result<()> {
     if args.command.is_empty() {
         bail!("command must not be empty");
     }
-    if args.name.is_some() && (args.from.is_some() || args.worker.is_some() || args.r#type.is_some())
+    if args.name.is_some()
+        && (args.from.is_some()
+            || args.worker.is_some()
+            || args.r#type.is_some()
+            || args.memory.is_some())
     {
-        bail!("--from / --worker / --type apply only to ephemeral execute (omit -n/--name)");
+        bail!("--from / --worker / --type / --memory apply only to ephemeral execute (omit -n/--name)");
     }
 
     let cfg = Config::load()?;
@@ -101,6 +110,10 @@ async fn run_ephemeral(
     key: &std::path::Path,
     args: &ExecuteArgs,
 ) -> Result<i32> {
+    let limits_memory = match &args.memory {
+        Some(raw) => memory::parse_limits_memory(raw)?,
+        None => DEFAULT_LIMITS_MEMORY,
+    };
     let pubkey_path = Config::expand_home(&cfg.ssh_pubkey);
     let pubkey = fs::read_to_string(&pubkey_path)
         .with_context(|| format!("read SSH pubkey {}", pubkey_path.display()))?;
@@ -158,9 +171,10 @@ async fn run_ephemeral(
             online.iter().any(|x| x == n)
         }
     };
-    // Warm claim only for default/simplestreams — not when launching from a base.
+    // Warm claim only for default 1GiB + simplestreams — not bases / larger RAM.
+    let use_warm = base_full.is_none() && memory::allows_warm_claim(limits_memory);
     let has_warm = |n: &str| {
-        if base_full.is_some() {
+        if !use_warm {
             return false;
         }
         warm_by_worker
@@ -217,13 +231,13 @@ async fn run_ephemeral(
         .remove(&worker.name)
         .context("internal: missing client")?;
 
-    let warm_candidates = if base_full.is_some() {
-        Vec::new()
-    } else {
+    let warm_candidates = if use_warm {
         warm_by_worker
             .get(&worker.name)
             .cloned()
             .unwrap_or_default()
+    } else {
+        Vec::new()
     };
 
     let claimed_id = pool::claim_warm(
@@ -278,7 +292,7 @@ async fn run_ephemeral(
         };
         // Cold create can take minutes — keep a progress line before Executing.
         eprintln!(
-            "Creating '{instance_id}' on {} ({image_label})…",
+            "Creating '{instance_id}' on {} ({image_label}, memory {limits_memory})…",
             worker.name
         );
 
@@ -295,6 +309,7 @@ async fn run_ephemeral(
             network_config: &network_config,
             hostname: &hostname,
             ephemeral: false,
+            limits_memory,
         };
 
         client

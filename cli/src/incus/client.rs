@@ -14,8 +14,8 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::sleep;
 
-/// Default Incus `limits.memory` for sandboxes (CPU stays shared — no `limits.cpu`).
-pub const DEFAULT_LIMITS_MEMORY: &str = "1GiB";
+/// Re-export default sandbox RAM (CPU stays shared — no `limits.cpu`).
+pub use crate::memory::DEFAULT_LIMITS_MEMORY;
 
 /// Where the instance root filesystem comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -40,17 +40,20 @@ pub struct CreateInstanceOpts<'a> {
     pub network_config: &'a str,
     pub hostname: &'a str,
     pub ephemeral: bool,
+    /// Incus `limits.memory` (`1GiB` / `2GiB` / `4GiB`).
+    pub limits_memory: &'a str,
 }
 
 /// Build the POST `/1.0/instances` body for a new sandbox.
 pub fn create_instance_body(opts: &CreateInstanceOpts<'_>) -> Value {
     let mut config = json!({
-        "limits.memory": DEFAULT_LIMITS_MEMORY,
+        "limits.memory": opts.limits_memory,
         "cloud-init.user-data": opts.user_data,
         "cloud-init.network-config": opts.network_config,
         "user.exebox.name": opts.alias,
         "user.exebox.hostname": opts.hostname,
         "user.exebox.instance_type": opts.instance_type,
+        "user.exebox.memory": opts.limits_memory,
         "user.exebox.pool": "assigned",
         "user.exebox.state": "ready",
     });
@@ -662,25 +665,46 @@ mod tests {
         DEFAULT_LIMITS_MEMORY,
     };
 
-    #[test]
-    fn create_body_sets_one_gib_memory_limit() {
-        let opts = CreateInstanceOpts {
-            name: "demo",
-            alias: "demo",
+    fn base_opts<'a>(
+        name: &'a str,
+        alias: &'a str,
+        image: ImageSource<'a>,
+        ephemeral: bool,
+        limits_memory: &'a str,
+    ) -> CreateInstanceOpts<'a> {
+        CreateInstanceOpts {
+            name,
+            alias,
             instance_type: "container",
-            image: ImageSource::Remote("ubuntu/24.04/cloud"),
+            image,
             profile: "exebox",
             user_data: "#cloud-config\n",
             network_config: "network:\n  version: 2\n",
             hostname: "demo.exebox.dev",
-            ephemeral: false,
-        };
+            ephemeral,
+            limits_memory,
+        }
+    }
+
+    #[test]
+    fn create_body_sets_one_gib_memory_limit() {
+        let opts = base_opts(
+            "demo",
+            "demo",
+            ImageSource::Remote("ubuntu/24.04/cloud"),
+            false,
+            DEFAULT_LIMITS_MEMORY,
+        );
         let body = create_instance_body(&opts);
         assert_eq!(DEFAULT_LIMITS_MEMORY, "1GiB");
         assert_eq!(
             body["config"]["limits.memory"].as_str(),
             Some("1GiB"),
             "sandbox create must hard-cap RAM; CPU stays shared (no limits.cpu)"
+        );
+        assert_eq!(
+            body["config"]["user.exebox.memory"].as_str(),
+            Some("1GiB")
         );
         assert!(body["config"].get("limits.cpu").is_none());
         assert_eq!(body["name"].as_str(), Some("demo"));
@@ -702,18 +726,31 @@ mod tests {
     }
 
     #[test]
+    fn create_body_honors_custom_memory() {
+        let opts = base_opts(
+            "demo",
+            "demo",
+            ImageSource::Remote("ubuntu/24.04/cloud"),
+            false,
+            "4GiB",
+        );
+        let body = create_instance_body(&opts);
+        assert_eq!(body["config"]["limits.memory"].as_str(), Some("4GiB"));
+        assert_eq!(
+            body["config"]["user.exebox.memory"].as_str(),
+            Some("4GiB")
+        );
+    }
+
+    #[test]
     fn create_body_local_image_omits_simplestreams() {
-        let opts = CreateInstanceOpts {
-            name: "ebx-aabbccdd",
-            alias: "demo",
-            instance_type: "container",
-            image: ImageSource::Local("exebox/base/mybase"),
-            profile: "exebox",
-            user_data: "#cloud-config\n",
-            network_config: "network:\n  version: 2\n",
-            hostname: "demo.exebox.dev",
-            ephemeral: false,
-        };
+        let opts = base_opts(
+            "ebx-aabbccdd",
+            "demo",
+            ImageSource::Local("exebox/base/mybase"),
+            false,
+            DEFAULT_LIMITS_MEMORY,
+        );
         let body = create_instance_body(&opts);
         assert_eq!(body["name"].as_str(), Some("ebx-aabbccdd"));
         assert_eq!(body["config"]["user.exebox.name"].as_str(), Some("demo"));
@@ -734,6 +771,7 @@ mod tests {
             network_config: "network:\n  version: 2\n",
             hostname: "ebxtmp-abcd.exebox.dev",
             ephemeral: true,
+            limits_memory: DEFAULT_LIMITS_MEMORY,
         };
         let body = create_instance_body(&opts);
         assert_eq!(body["ephemeral"], true);

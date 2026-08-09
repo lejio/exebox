@@ -2,6 +2,7 @@ use anyhow::{bail, Result};
 use regex::Regex;
 use std::sync::OnceLock;
 
+use crate::pangolin::is_reserved_guest_subdomain;
 use crate::pool::is_reserved_instance_prefix;
 
 /// DNS-safe sandbox name: lowercase alphanumeric + hyphens, 1–63 chars, no leading/trailing hyphen.
@@ -20,6 +21,12 @@ pub fn validate_name(name: &str) -> Result<()> {
         bail!(
             "invalid sandbox name '{name}' — names starting with 'warm-', 'ebx-', or 'ebxtmp-' \
              are reserved for Incus instance ids"
+        );
+    }
+    if is_reserved_guest_subdomain(name) {
+        bail!(
+            "invalid sandbox name '{name}' — reserved for hub services \
+             (app/agent/api/pangolin/www)"
         );
     }
     if !re.is_match(name) {
@@ -53,5 +60,9 @@ mod tests {
         assert!(validate_name("warm-x").is_err());
         assert!(validate_name("ebx-abcd1234").is_err());
         assert!(validate_name("ebxtmp-abcd").is_err());
+        assert!(validate_name("app").is_err());
+        assert!(validate_name("agent").is_err());
+        assert!(validate_name("api").is_err());
+        assert!(validate_name("pangolin").is_err());
     }
 }
