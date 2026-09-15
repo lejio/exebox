@@ -1,0 +1,42 @@
+---
+title: Quick start
+description: Bring up the stack and configure the laptop CLI
+---
+
+## Prerequisites
+
+- Terraform ≥ 1.5, Ansible, Rust (`cargo`), Docker (for local simulation)
+- At least one SSH-reachable **hub** in Terraform `static_hosts` (workers can be added later from the dashboard)
+
+## Day-0 deploy
+
+From the repo root:
+
+```bash
+# Phases 1–4: site → Pangolin → Newt → Incus → dashboard
+./infra/scripts/deploy.sh
+
+# If deploy paused for Pangolin API key / org id, paste into
+# infra/ansible/inventory/group_vars/hubs/secrets.yml then:
+./infra/scripts/deploy.sh --from newt
+```
+
+Phase-only entry points also exist on `./infra/scripts/bootstrap.sh` (`--pangolin`, `--newt`, `--incus`, `--dashboard`).
+
+## Laptop CLI
+
+```bash
+cargo install --path cli
+exebox init   # inventory + Incus client cert + Pangolin from hubs secrets.yml
+exebox up mybox
+exebox ssh mybox
+```
+
+## Local simulation (no cloud)
+
+```bash
+./local/up.sh            # dashboard at http://localhost:3000
+./local/up.sh --with-hub # also https://app.exebox.local
+```
+
+See the repo [`README.md`](https://github.com/lejio/exebox) and [`.agents/`](https://github.com/lejio/exebox/tree/main/.agents) for stage docs.

@@ -5,7 +5,9 @@ import { baseDomainFromEnv } from "@/lib/host";
 const GITHUB_URL = "https://github.com/lejio/exebox";
 
 export function LandingPage() {
-  const appUrl = `https://app.${baseDomainFromEnv()}`;
+  const base = baseDomainFromEnv();
+  const appUrl = `https://app.${base}`;
+  const docsUrl = `https://docs.${base}`;
 
   return (
     <>
@@ -74,9 +76,16 @@ export function LandingPage() {
             href={appUrl}
             className="text-foreground underline-offset-4 hover:underline"
           >
-            app.{baseDomainFromEnv()}
+            app.{base}
           </a>
-          . Docs at docs.{baseDomainFromEnv()} — coming soon.
+          . Docs at{" "}
+          <a
+            href={docsUrl}
+            className="text-foreground underline-offset-4 hover:underline"
+          >
+            docs.{base}
+          </a>
+          .
         </p>
       </section>
     </>

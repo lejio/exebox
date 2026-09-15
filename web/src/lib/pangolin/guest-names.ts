@@ -9,7 +9,6 @@ export const RESERVED_GUEST_SUBDOMAINS = [
   "api",
   "pangolin",
   "www",
-  "docs",
 ] as const;
 
 export function guestResourceName(alias: string): string {

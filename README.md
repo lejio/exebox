@@ -10,7 +10,7 @@ Self-hosted exe.dev-style sandbox pool.
 
 **Phase 4:** Ops dashboard on the hub (`app.<your-domain>`).
 
-**Marketing:** Public landing at apex (`exebox.dev`) via Vercel (`site/`); docs later on `docs.<your-domain>`.
+**Marketing:** Public landing at apex (`exebox.dev`) via Vercel (`site/`); docs at `docs.<your-domain>` (Fumadocs in `docs/`, sandbox via `exebox deploy`; Vercel later).
 
 **Phase 5:** `exebox` CLI — create Incus VMs (KVM) or system containers (no KVM) from your laptop and SSH as `<name>.<your-domain>`.
 
@@ -22,7 +22,8 @@ infra/
   ansible/       # base OS config + Pangolin hub role
   scripts/       # bootstrap.sh — apply TF → inventory → Ansible
 web/             # Next.js dashboard (see web/DESIGN.md)
-site/            # Vercel marketing landing (apex / docs later)
+site/            # Vercel marketing landing (apex)
+docs/            # Fumadocs docs (sandbox deploy → docs.<domain>; Vercel later)
 cli/             # Rust exebox CLI (see .agents/CLI/OVERVIEW.md)
 local/           # Docker simulation (mock Incus + optional Pangolin hub)
 ```

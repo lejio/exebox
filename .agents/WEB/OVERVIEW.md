@@ -15,12 +15,12 @@ Workers are not involved in serving the UI. The BFF talks to each worker’s Inc
 | Purpose | Hostname |
 |---------|----------|
 | Marketing (public) | `<base>` / `www.<base>` — **Vercel** ([SITE.md](SITE.md)) |
-| Docs (future) | `docs.<base>` — **Vercel** (not built yet) |
+| Docs | `docs.<base>` — Fumadocs in [`docs/`](../../docs/); sandbox via `exebox deploy` today, Vercel later ([SITE.md](SITE.md)) |
 | Dashboard UI | `app.<base>` (Pangolin SSO) |
 | Agent API | `agent.<base>` (Bearer API key; no SSO) |
 | Auth / IdP | `pangolin.<base>` (SSO redirect) |
 
-DNS: apex / `www` / (later) `docs` → Vercel; `app` / `agent` / `pangolin` / `api` / `*` → hub.
+DNS: apex / `www` → Vercel; `docs` / `app` / `agent` / `pangolin` / `api` / `*` → hub.
 
 ## App shell & routes
 
@@ -120,6 +120,6 @@ HTTP resource `exebox-app`, subdomain `app`, target = **local site** → `exebox
 
 HTTP resource `exebox-agent`, subdomain `agent`, same target, **SSO disabled** — Agent Sandbox API (`/api/v1/*`) authenticates with Bearer keys. See [AGENT_API.md](AGENT_API.md).
 
-Per-sandbox **guest HTTPS** resources (`guest-<alias>`, subdomain `<alias>`, SSO off → guest `:80` on the worker Newt site) are created at runtime by the CLI / Agent API, not by Ansible. See [INCUS/OVERVIEW.md](../INCUS/OVERVIEW.md#guest-https-httpsnameexeboxdev). Reserved guest subdomains include `app`, `agent`, `api`, `pangolin`, `www`, `docs`.
+Per-sandbox **guest HTTPS** resources (`guest-<alias>`, subdomain `<alias>`, SSO off → guest `:80` on the worker Newt site) are created at runtime by the CLI / Agent API, not by Ansible. See [INCUS/OVERVIEW.md](../INCUS/OVERVIEW.md#guest-https-httpsnameexeboxdev). Reserved guest subdomains include `app`, `agent`, `api`, `pangolin`, `www` (`docs` is allowed — public docs sandbox).
 
 `--dashboard` creates a Pangolin local site named after the hub inventory hostname when none exists yet, and installs `exebox-provisioner`.

@@ -1,0 +1,38 @@
+---
+title: Architecture
+description: Hub, workers, Pangolin, Incus, and how traffic flows
+---
+
+## Roles
+
+| Role | Runs |
+|------|------|
+| **Hub** | Pangolin (SSO + guest HTTPS), ops dashboard (`app.<base>`), Agent API (`agent.<base>`), provisioner |
+| **Workers** | Newt (tunnel to hub), Incus (sandboxes), warm-pool agent |
+
+Workers are not involved in serving the dashboard UI. The BFF talks to each worker’s Incus HTTPS API through Pangolin raw TCP remotes.
+
+## Domains
+
+| Hostname | Purpose |
+|----------|---------|
+| `<base>` / `www` | Marketing (Vercel) |
+| `docs.<base>` | Docs — this Fumadocs app (sandbox guest today; Vercel later) |
+| `app.<base>` | Ops dashboard (Pangolin SSO) |
+| `agent.<base>` | Agent API (bearer key) |
+| `pangolin.<base>` | IdP / SSO |
+| `<name>.<base>` | Guest HTTPS for a sandbox |
+
+Wildcard DNS `*.<base>` must point at the hub for guest routes and remotes.
+
+## Guest HTTPS path
+
+```
+Browser → hub (Pangolin/Traefik) → Newt → worker → sandbox :80
+```
+
+`exebox up` / `https` default to **public** (SSO off). `exebox deploy` defaults to **private** unless `--public` or `public = true` in `exebox.toml`.
+
+## Warm pool
+
+Each worker’s `exebox-pool` agent keeps ready 1 GiB stock. Claim patches pool markers (no Incus rename). Higher memory or `--from <base>` skips warm claim and cold-creates.

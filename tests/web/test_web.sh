@@ -205,6 +205,13 @@ test_brand_assets() {
   assert_file_exists "$web/src/components/landing/iso-sandbox-stack.tsx" "isometric hero"
   assert_file_exists "$REPO_ROOT/site/src/app/page.tsx" "Vercel site landing at /"
   assert_file_exists "$REPO_ROOT/site/package.json" "site package.json"
+  assert_file_exists "$REPO_ROOT/docs/package.json" "docs package.json"
+  assert_file_exists "$REPO_ROOT/docs/exebox.toml" "docs exebox.toml"
+  assert_file_exists "$REPO_ROOT/docs/next.config.mjs" "docs next.config"
+  assert_contains "$(cat "$REPO_ROOT/docs/next.config.mjs")" "standalone" \
+    "docs next.config sets standalone"
+  assert_contains "$(cat "$REPO_ROOT/docs/exebox.toml")" 'public = true' \
+    "docs exebox.toml is public"
   assert_file_exists "$REPO_ROOT/.agents/WEB/SITE.md" "SITE agent doc"
   assert_contains "$(cat "$REPO_ROOT/site/src/app/page.tsx")" "LandingPage" \
     "site / uses LandingPage"
@@ -278,8 +285,8 @@ test_brand_assets() {
   else
     assert_eq 1 1 "apex landing is Vercel site/, not Pangolin"
   fi
-  assert_contains "$(cat "$REPO_ROOT/web/src/lib/pangolin/guest-names.ts")" '"docs"' \
-    "docs reserved for future docs site"
+  assert_not_contains "$(cat "$REPO_ROOT/web/src/lib/pangolin/guest-names.ts")" '"docs"' \
+    "docs subdomain allowed for public docs sandbox"
   assert_file_exists "$REPO_ROOT/web/src/lib/pangolin/guest-https.ts" \
     "guest HTTPS Pangolin helper"
   assert_contains "$(cat "$REPO_ROOT/web/src/lib/pangolin/guest-https.ts")" "ensureGuestHttps" \

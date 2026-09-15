@@ -25,12 +25,32 @@ pub fn bootstrap_node(ssh_jump: &str, instance: &str) -> Result<()> {
     let script = r#"
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
-if command -v node >/dev/null 2>&1; then
-  node -v
-else
+wait_apt() {
+  for i in $(seq 1 60); do
+    if ! fuser /var/lib/dpkg/lock-frontend >/dev/null 2>&1 \
+      && ! fuser /var/lib/apt/lists/lock >/dev/null 2>&1; then
+      return 0
+    fi
+    sleep 5
+  done
+  echo "apt lock still held after wait" >&2
+  return 1
+}
+need_node=0
+if ! command -v node >/dev/null 2>&1 || ! command -v npm >/dev/null 2>&1; then
+  need_node=1
+elif ! node -v | grep -q '^v22\.'; then
+  need_node=1
+fi
+if [ "$need_node" = 1 ]; then
+  wait_apt
   curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
+  wait_apt
   apt-get install -y nodejs
 fi
+command -v npm >/dev/null 2>&1 || { echo "npm missing after node install" >&2; exit 1; }
+node -v
+npm -v
 NODE_BIN=$(readlink -f "$(command -v node)")
 setcap 'cap_net_bind_service=+ep' "$NODE_BIN" || true
 "#;

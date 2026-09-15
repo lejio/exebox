@@ -1,0 +1,46 @@
+---
+title: CLI
+description: Create sandboxes, run commands, and deploy apps with guest HTTPS
+---
+
+Install from the monorepo:
+
+```bash
+cargo install --path cli
+```
+
+## Core commands
+
+| Command | Purpose |
+|---------|---------|
+| `exebox init` | Write `~/.config/exebox/config.json` from inventory + certs |
+| `exebox up <name>` | Create/start a sandbox (VM or container); SSH Host for `<name>.<domain>` |
+| `exebox ssh <name>` | SSH as `ubuntu@<name>.<domain>` |
+| `exebox down <name>` | Stop + delete; remove SSH Host and Pangolin route |
+| `exebox ls` | List instances across workers |
+| `exebox execute …` | Run a command via `incus exec` (named or ephemeral) |
+| `exebox https <name>` | Ensure Pangolin route → guest `:80` (`--public` default / `--private`) |
+| `exebox deploy [name]` | Sync + build + run Node/Next on a sandbox |
+| `exebox share <name> --public\|--private` | Toggle guest HTTPS visibility |
+
+`exebox up` options include `--worker`, `--image`, `--from <base>`, `--type vm|container`, `--memory 1|2|4`.
+
+## Deploy (Node / Next.js)
+
+From an app directory (this docs site uses `docs/exebox.toml`):
+
+```bash
+exebox deploy                    # private HTTPS by default
+exebox deploy docs --public      # open URL without Pangolin login
+exebox share docs --private      # flip later without re-syncing
+```
+
+Next.js projects must set `output: "standalone"` in `next.config`. Deploy installs Node 22 on the guest, runs `npm ci` / build, starts systemd on port 80, and creates the Pangolin route.
+
+Optional `exebox.toml`:
+
+```toml
+name = "docs"
+memory = 4
+public = true
+```

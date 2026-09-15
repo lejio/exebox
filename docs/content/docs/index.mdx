@@ -1,0 +1,22 @@
+---
+title: Introduction
+description: What Exebox is and how the pieces fit together
+---
+
+**execute sandbox** (Exebox) is a self-hosted sandbox pool — warm Incus environments on your workers, an ops dashboard on the hub, and a laptop CLI that claims sandboxes and can deploy Node/Next apps with guest HTTPS.
+
+## What you get
+
+- **Warm pool** — workers keep ready 1 GiB stock; `exebox up` claims instead of cold-creating when possible
+- **Guest HTTPS** — `https://<name>.<your-domain>` via Pangolin (public or private SSO)
+- **Ops dashboard** — `app.<your-domain>` for fleet, environments, and Add Server
+- **Agent API** — bearer-keyed sandbox API at `agent.<your-domain>`
+- **CLI deploy** — sync, build, and run Node/Next on a sandbox (`exebox deploy`)
+
+## Where to go next
+
+<Cards>
+  <Card title="Quick start" href="/docs/quick-start" description="Bootstrap the hub and workers, then init the CLI" />
+  <Card title="CLI" href="/docs/cli" description="up, deploy, share, https, and more" />
+  <Card title="Architecture" href="/docs/architecture" description="Hub, workers, Pangolin, Incus, and remotes" />
+</Cards>

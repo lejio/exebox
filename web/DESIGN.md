@@ -78,7 +78,7 @@ Production landing: Vercel app [`site/`](../site/) at apex `<base>` (e.g. `exebo
 - Same mono tokens + IBM Plex Mono + radius `0`
 - Dominant hero: monochrome **isometric sandbox warehouse** (large 2.5D SVG stacked columns — no WebGL / glow / colored accents). Metaphor: warm pool → claim → ephemeral exit. Honor `prefers-reduced-motion`
 - Primary CTA: GitHub; secondary: Open app
-- `docs.<base>` also on Vercel later (not built yet)
+- `docs.<base>` — Fumadocs in [`docs/`](../docs/) (sandbox via `exebox deploy` today; Vercel later)
 
 ## Installed dependencies
 

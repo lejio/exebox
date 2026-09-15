@@ -1,0 +1,6 @@
+name = "docs"
+memory = 4
+public = true
+
+[build]
+command = "NODE_OPTIONS='--max-old-space-size=3072' npm run build"

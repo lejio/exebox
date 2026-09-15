@@ -28,6 +28,8 @@ import { validateAlias } from "../../web/src/lib/agent/names.ts";
   }
   assert.equal(isReservedGuestSubdomain("mybox"), false);
   assert.equal(validateAlias("mybox"), null);
+  assert.equal(isReservedGuestSubdomain("docs"), false);
+  assert.equal(validateAlias("docs"), null);
 }
 
 console.log("OK tests/web/test_guest_https");

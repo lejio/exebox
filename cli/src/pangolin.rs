@@ -13,7 +13,7 @@ use std::time::Duration;
 use crate::config::PangolinConfig;
 
 pub const RESERVED_GUEST_SUBDOMAINS: &[&str] =
-    &["app", "agent", "api", "pangolin", "www", "docs"];
+    &["app", "agent", "api", "pangolin", "www"];
 
 /// Guest HTTPS visibility (Badger / Pangolin SSO wall).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -561,7 +561,8 @@ mod tests {
     fn reserved_subdomains() {
         assert!(is_reserved_guest_subdomain("app"));
         assert!(is_reserved_guest_subdomain("agent"));
-        assert!(is_reserved_guest_subdomain("docs"));
+        assert!(is_reserved_guest_subdomain("www"));
+        assert!(!is_reserved_guest_subdomain("docs"));
         assert!(!is_reserved_guest_subdomain("mybox"));
     }
 

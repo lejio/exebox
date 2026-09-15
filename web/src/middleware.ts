@@ -13,7 +13,7 @@ export function middleware(request: NextRequest) {
   const kind = classifyHost(host, base);
   const { pathname } = request.nextUrl;
 
-  // Production apex + docs are on Vercel (`site/`). If traffic still hits the hub
+  // Production apex is on Vercel (`site/`). If traffic still hits the hub
   // with an apex Host, serve the local /site preview and bounce dashboard paths to app.
   if (kind === "marketing") {
     if (pathname === "/site" || pathname.startsWith("/site/")) {

@@ -72,7 +72,7 @@ exebox deploy flashcards --public --memory 2
 exebox share flashcards --private
 ```
 
-Pipeline: ensure sandbox (`up` if missing) → tar sync (excludes `node_modules`, `.next`, `.git`, …) via worker `incus file push` → Node 22 + `cap_net_bind_service` → `npm ci` / build → systemd `exebox-app.service` on `:80` → Pangolin route → edge health check.
+Pipeline: ensure sandbox (`up` if missing) → tar sync (excludes `node_modules`, `.next`, `.git`, …) via worker `incus file push` → Node 22 + `cap_net_bind_service` (waits for apt locks; requires npm / upgrades non-v22) → `npm ci` / build → systemd `exebox-app.service` on `:80` → Pangolin route → edge health check.
 
 Optional `exebox.toml` in the project (CLI flags win):
 
