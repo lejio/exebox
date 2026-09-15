@@ -13,8 +13,8 @@ newt_api_base: "https://{{ pangolin_api_domain | default('api.exebox.dev') }}/v1
 # Site display name defaults to inventory hostname
 newt_site_name: "{{ inventory_hostname }}"
 
-# Binary version — bump intentionally (release assets: newt_linux_amd64 / newt_linux_arm64)
-newt_version: "1.15.0"
+# Binary version — bump intentionally with Pangolin/Gerbil (release assets: newt_linux_amd64 / newt_linux_arm64)
+newt_version: "1.16.0"
 
 # Map exebox_arch → GitHub asset suffix
 newt_arch_map:

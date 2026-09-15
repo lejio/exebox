@@ -4,7 +4,8 @@
 
 gerbil:
   start_port: 51820
-  base_endpoint: "{{ pangolin_dashboard_domain }}"
+  # Public IP (or DNS that is NOT Cloudflare-proxied). Newt hole-punches UDP here.
+  base_endpoint: "{{ pangolin_gerbil_base_endpoint | default(ansible_host) }}"
 
 app:
   dashboard_url: "https://{{ pangolin_dashboard_domain }}"

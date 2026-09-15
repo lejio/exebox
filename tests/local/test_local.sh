@@ -32,7 +32,10 @@ test_compose_services() {
   assert_contains "$compose" "mock-incus-oci-b" "compose has oci-b mock"
   assert_contains "$compose" "exebox-web" "compose has exebox-web"
   assert_contains "$compose" 'profiles: ["hub"]' "hub profile on pangolin"
-  assert_contains "$compose" "fosrl/pangolin" "real pangolin image"
+  assert_contains "$compose" "fosrl/pangolin:1.21.0" "real pangolin image pinned"
+  assert_contains "$compose" "fosrl/gerbil:1.4.3" "real gerbil image pinned"
+  assert_not_contains "$compose" "fosrl/pangolin:latest" "local hub must not float pangolin:latest"
+  assert_not_contains "$compose" "fosrl/gerbil:latest" "local hub must not float gerbil:latest"
   assert_contains "$compose" '"3000:3080"' "dashboard published on :3000"
   assert_not_contains "$compose" "letsencrypt" "local compose must not use letsencrypt"
 }

@@ -77,3 +77,16 @@ Tests: [`tests/scripts/deploy/`](../../tests/scripts/deploy/) via `./tests/run.s
 | `--` extra args | Forwarded to Terraform on the `site` stage only |
 
 After Pangolin, Newt/Incus/dashboard need an Organization Integration API key in `inventory/group_vars/hubs/secrets.yml` (see [PANGOLIN/ANSIBLE.md](../PANGOLIN/ANSIBLE.md)). If those keys are already present, deploy continues without pausing.
+
+## `infra/scripts/restart-pangolin-stack.sh`
+
+Safe hub restart for Gerbil + Traefik (`network_mode: service:gerbil`). Installed to `/usr/local/bin/restart-pangolin-stack` by the Pangolin role.
+
+```bash
+sudo /usr/local/bin/restart-pangolin-stack
+# never: docker restart gerbil
+```
+
+## `infra/scripts/check-incus-remotes.sh`
+
+Hub mTLS probe of each Incus remote in `/etc/exebox/incus-workers.json`. Installed with `check-incus-remotes.timer` by the dashboard role (every 2 minutes). Logs: `/var/log/exebox/incus-remotes.log`.

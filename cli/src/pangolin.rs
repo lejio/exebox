@@ -1,18 +1,56 @@
 //! Pangolin Integration API — per-sandbox guest HTTPS routes.
 //!
 //! `https://<alias>.<domain>` → guest IPv4:port on the worker Newt site.
-//! SSO disabled (public), matching agent.<domain>.
+//! Visibility: Public (SSO off) or Private (SSO on + org role/user grants).
 
 use anyhow::{bail, Context, Result};
 use reqwest::{Client, Method, StatusCode};
 use serde::Deserialize;
 use serde_json::{json, Value};
+use std::fmt;
 use std::time::Duration;
 
 use crate::config::PangolinConfig;
 
 pub const RESERVED_GUEST_SUBDOMAINS: &[&str] =
     &["app", "agent", "api", "pangolin", "www", "docs"];
+
+/// Guest HTTPS visibility (Badger / Pangolin SSO wall).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Visibility {
+    /// Anyone with the URL (SSO disabled). Default for `exebox up`.
+    #[default]
+    Public,
+    /// Requires Pangolin login (SSO enabled + org grants). Default for `exebox deploy`.
+    Private,
+}
+
+impl Visibility {
+    pub fn from_public_flag(public: bool) -> Self {
+        if public {
+            Self::Public
+        } else {
+            Self::Private
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Public => "public",
+            Self::Private => "private — Pangolin login",
+        }
+    }
+
+    pub fn sso_enabled(self) -> bool {
+        matches!(self, Self::Private)
+    }
+}
+
+impl fmt::Display for Visibility {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.label())
+    }
+}
 
 pub fn is_reserved_guest_subdomain(name: &str) -> bool {
     RESERVED_GUEST_SUBDOMAINS.contains(&name)
@@ -164,15 +202,99 @@ impl GuestHttpsClient {
             .context("create resource: missing resourceId")
     }
 
-    async fn set_sso_off(&self, resource_id: i64) -> Result<()> {
+    async fn set_sso(&self, resource_id: i64, enabled: bool) -> Result<()> {
         let _ = self
             .request(
                 Method::POST,
                 &format!("/resource/{resource_id}"),
-                Some(json!({ "sso": false })),
+                Some(json!({ "sso": enabled })),
             )
             .await;
         Ok(())
+    }
+
+    /// Best-effort: grant Member (or first non-admin) role + all org users, matching dashboard Ansible.
+    async fn grant_org_access(&self, resource_id: i64) -> Result<()> {
+        let roles = self.list_roles().await.unwrap_or_default();
+        let role_id = pick_member_role_id(&roles);
+        if let Some(rid) = role_id {
+            let _ = self
+                .request(
+                    Method::POST,
+                    &format!("/resource/{resource_id}/roles/add"),
+                    Some(json!({ "roleId": rid })),
+                )
+                .await;
+        }
+        let users = self.list_users().await.unwrap_or_default();
+        for uid in users {
+            let _ = self
+                .request(
+                    Method::POST,
+                    &format!("/resource/{resource_id}/users/add"),
+                    Some(json!({ "userId": uid })),
+                )
+                .await;
+        }
+        Ok(())
+    }
+
+    async fn list_roles(&self) -> Result<Vec<RoleRow>> {
+        let data = self
+            .request(Method::GET, &format!("/org/{}/roles", self.org_id), None)
+            .await?;
+        Ok(unwrap_list(&data, "roles")
+            .iter()
+            .filter_map(|r| {
+                Some(RoleRow {
+                    id: r.get("roleId").or_else(|| r.get("id"))?.as_i64()?,
+                    name: r.get("name")?.as_str()?.to_string(),
+                    is_admin: r.get("isAdmin").and_then(|v| v.as_bool()).unwrap_or(false),
+                })
+            })
+            .collect())
+    }
+
+    async fn list_users(&self) -> Result<Vec<String>> {
+        let data = self
+            .request(Method::GET, &format!("/org/{}/users", self.org_id), None)
+            .await?;
+        Ok(unwrap_list(&data, "users")
+            .iter()
+            .filter_map(|u| {
+                u.get("id")
+                    .or_else(|| u.get("userId"))
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string())
+            })
+            .filter(|s| !s.is_empty())
+            .collect())
+    }
+
+    async fn apply_visibility(&self, resource_id: i64, visibility: Visibility) -> Result<()> {
+        match visibility {
+            Visibility::Public => {
+                let _ = self.set_sso(resource_id, false).await;
+            }
+            Visibility::Private => {
+                let _ = self.set_sso(resource_id, true).await;
+                let _ = self.grant_org_access(resource_id).await;
+            }
+        }
+        Ok(())
+    }
+
+    async fn find_resource_id(&self, alias: &str, domain: &str) -> Result<Option<i64>> {
+        let resource_name = guest_resource_name(alias);
+        let resources = self.list_resources().await?;
+        Ok(resources
+            .iter()
+            .find(|r| {
+                r.name == resource_name
+                    || r.subdomain.as_deref() == Some(alias)
+                    || r.full_domain.as_deref() == Some(&format!("{alias}.{domain}"))
+            })
+            .map(|r| r.id))
     }
 
     async fn list_targets(&self, resource_id: i64) -> Result<Vec<TargetRow>> {
@@ -266,6 +388,7 @@ impl GuestHttpsClient {
         guest_ip: &str,
         domain: &str,
         port: u16,
+        visibility: Visibility,
     ) -> Result<String> {
         if is_reserved_guest_subdomain(alias) {
             bail!("subdomain '{alias}' is reserved for hub services");
@@ -285,15 +408,7 @@ impl GuestHttpsClient {
             .with_context(|| format!("Pangolin Newt site '{worker_name}' not found"))?;
 
         let resource_name = guest_resource_name(alias);
-        let resources = self.list_resources().await?;
-        let mut resource_id = resources
-            .iter()
-            .find(|r| {
-                r.name == resource_name
-                    || r.subdomain.as_deref() == Some(alias)
-                    || r.full_domain.as_deref() == Some(&format!("{alias}.{domain}"))
-            })
-            .map(|r| r.id);
+        let mut resource_id = self.find_resource_id(alias, domain).await?;
 
         if resource_id.is_none() {
             resource_id = Some(
@@ -303,7 +418,7 @@ impl GuestHttpsClient {
         }
         let resource_id = resource_id.unwrap();
 
-        let _ = self.set_sso_off(resource_id).await;
+        let _ = self.apply_visibility(resource_id, visibility).await;
 
         let targets = self.list_targets(resource_id).await?;
         if let Some(t) = targets
@@ -322,16 +437,32 @@ impl GuestHttpsClient {
         Ok(guest_https_url(alias, domain))
     }
 
+    /// Update SSO visibility for an existing guest resource (no target change).
+    pub async fn set_visibility(
+        &self,
+        alias: &str,
+        domain: &str,
+        visibility: Visibility,
+    ) -> Result<String> {
+        if is_reserved_guest_subdomain(alias) {
+            bail!("subdomain '{alias}' is reserved for hub services");
+        }
+        let resource_id = self
+            .find_resource_id(alias, domain)
+            .await?
+            .with_context(|| {
+                format!(
+                    "no Pangolin guest resource for '{alias}.{domain}' — run `exebox https {alias}` first"
+                )
+            })?;
+        self.apply_visibility(resource_id, visibility).await?;
+        Ok(guest_https_url(alias, domain))
+    }
+
     pub async fn delete(&self, alias: &str, domain: &str) -> Result<()> {
-        let resource_name = guest_resource_name(alias);
-        let resources = self.list_resources().await?;
-        let hit = resources.iter().find(|r| {
-            r.name == resource_name
-                || r.subdomain.as_deref() == Some(alias)
-                || r.full_domain.as_deref() == Some(&format!("{alias}.{domain}"))
-        });
-        if let Some(r) = hit {
-            self.delete_resource(r.id).await?;
+        let hit = self.find_resource_id(alias, domain).await?;
+        if let Some(id) = hit {
+            self.delete_resource(id).await?;
         }
         Ok(())
     }
@@ -349,6 +480,21 @@ struct TargetRow {
     site_id: i64,
     ip: String,
     port: u16,
+}
+
+struct RoleRow {
+    id: i64,
+    name: String,
+    is_admin: bool,
+}
+
+/// Prefer a role named Member; else first non-admin role (dashboard Ansible pattern).
+fn pick_member_role_id(roles: &[RoleRow]) -> Option<i64> {
+    roles
+        .iter()
+        .find(|r| r.name.eq_ignore_ascii_case("member") && !r.is_admin)
+        .or_else(|| roles.iter().find(|r| !r.is_admin))
+        .map(|r| r.id)
 }
 
 fn unwrap_list<'a>(data: &'a Value, key: &str) -> &'a [Value] {
@@ -417,6 +563,47 @@ mod tests {
         assert!(is_reserved_guest_subdomain("agent"));
         assert!(is_reserved_guest_subdomain("docs"));
         assert!(!is_reserved_guest_subdomain("mybox"));
+    }
+
+    #[test]
+    fn visibility_flags() {
+        assert_eq!(Visibility::from_public_flag(true), Visibility::Public);
+        assert_eq!(Visibility::from_public_flag(false), Visibility::Private);
+        assert!(!Visibility::Public.sso_enabled());
+        assert!(Visibility::Private.sso_enabled());
+        assert!(Visibility::Public.label().contains("public"));
+        assert!(Visibility::Private.label().contains("private"));
+    }
+
+    #[test]
+    fn picks_member_role() {
+        let roles = vec![
+            RoleRow {
+                id: 1,
+                name: "Admin".into(),
+                is_admin: true,
+            },
+            RoleRow {
+                id: 2,
+                name: "Member".into(),
+                is_admin: false,
+            },
+        ];
+        assert_eq!(pick_member_role_id(&roles), Some(2));
+        let only_admin = vec![RoleRow {
+            id: 1,
+            name: "Admin".into(),
+            is_admin: true,
+        }];
+        assert_eq!(pick_member_role_id(&only_admin), None);
+        let other = vec![
+            RoleRow {
+                id: 9,
+                name: "Viewer".into(),
+                is_admin: false,
+            },
+        ];
+        assert_eq!(pick_member_role_id(&other), Some(9));
     }
 
     #[test]

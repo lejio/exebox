@@ -5,6 +5,7 @@ mod capacity;
 mod cloudinit;
 mod cmd;
 mod config;
+mod deploy;
 mod discover;
 mod guest_exec;
 mod guest_setup;
@@ -53,6 +54,10 @@ enum Commands {
     Bases(cmd::bases::BasesArgs),
     /// Ensure Pangolin guest HTTPS for an existing sandbox
     Https(cmd::https::HttpsArgs),
+    /// Deploy a Node/Next.js project to a sandbox
+    Deploy(cmd::deploy::DeployArgs),
+    /// Set guest HTTPS visibility (Pangolin SSO)
+    Share(cmd::share::ShareArgs),
 }
 
 #[tokio::main]
@@ -68,5 +73,7 @@ async fn main() -> Result<()> {
         Commands::Save(args) => cmd::save::run(args).await,
         Commands::Bases(args) => cmd::bases::run(args).await,
         Commands::Https(args) => cmd::https::run(args).await,
+        Commands::Deploy(args) => cmd::deploy::run(args).await,
+        Commands::Share(args) => cmd::share::run(args).await,
     }
 }

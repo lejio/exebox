@@ -1,0 +1,12 @@
+[Unit]
+Description=Exebox Incus remote health probe (every {{ exebox_web_incus_check_interval }})
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec={{ exebox_web_incus_check_interval }}
+AccuracySec=15s
+Persistent=true
+Unit=check-incus-remotes.service
+
+[Install]
+WantedBy=timers.target

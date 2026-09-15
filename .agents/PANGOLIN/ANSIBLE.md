@@ -37,8 +37,31 @@ ansible-playbook playbooks/pangolin.yml -i inventory/hosts.yml
 5. Template `docker-compose.yml` (including raw TCP port publishes + optional Traefik DNS-01 env), `config/config.yml` (`enable_integration_api: true`, `allow_raw_resources: true`, optional `prefer_wildcard_cert`), Traefik static + dynamic configs (dashboard + `api.exebox.dev` → port 3003 + `tcp-<port>` entrypoints; DNS-01 / `*.base` when `pangolin_acme_challenge: dns`)
 6. `docker compose up -d`; wait for Pangolin API health
 
-Defaults: [`roles/pangolin/defaults/main.yml`](../../infra/ansible/roles/pangolin/defaults/main.yml) (`exebox.dev`, `pangolin.exebox.dev`, `api.exebox.dev`, LE email, `pangolin_acme_challenge: http`, image tags).
+Defaults: [`roles/pangolin/defaults/main.yml`](../../infra/ansible/roles/pangolin/defaults/main.yml) (`exebox.dev`, `pangolin.exebox.dev`, `api.exebox.dev`, LE email, `pangolin_acme_challenge: http`, **pinned** Pangolin/Gerbil image tags — see [OVERVIEW.md version matrix](OVERVIEW.md#version-matrix-pin-together)).
 
+### Safe stack restart (hub)
+
+Traefik uses `network_mode: service:gerbil`. **Never** `docker restart gerbil` alone (leaves Traefik on a dead netns → Cloudflare 521).
+
+```bash
+# After Ansible --pangolin installs the helper:
+sudo /usr/local/bin/restart-pangolin-stack
+
+# Or from the repo on a machine that can SSH/run on the hub:
+sudo PANGOLIN_DIR=/opt/pangolin ./infra/scripts/restart-pangolin-stack.sh
+```
+
+The script force-recreates **gerbil + traefik**, then waits for `pangolin.exebox.dev` and listeners on `9443–9445`.
+
+If you change `/opt/pangolin/config/config.yml` (especially `gerbil.base_endpoint`), also recreate **pangolin** so it reloads the file — Gerbil-only restart is not enough:
+
+```bash
+cd /opt/pangolin && sudo docker compose up -d --force-recreate
+# then ensure Traefik reattached (compose usually does this):
+sudo /usr/local/bin/restart-pangolin-stack
+```
+
+Ansible handler `Restart pangolin stack` uses `docker compose up -d --force-recreate` for the whole stack (safe).
 ### Wildcard TLS (optional, for guest HTTPS)
 
 See [OVERVIEW.md](OVERVIEW.md#wildcard-tls-guest-https). Set `pangolin_acme_challenge: dns` + `pangolin_acme_dns_env` in `secrets.yml`, then re-run `--pangolin`.
@@ -88,6 +111,6 @@ Requires inventory + `pangolin_api_key` / `pangolin_org_id` in hubs `secrets.yml
 5. Download `newt_linux_{amd64|arm64}` from GitHub releases → `/usr/local/bin/newt-<ver>` + symlink `newt`
 6. Template `/etc/newt/newt.env` (0600) and systemd unit; enable/start; assert `active`
 
-Defaults: [`roles/newt/defaults/main.yml`](../../infra/ansible/roles/newt/defaults/main.yml) (`newt_version`, endpoints, asset map).
+Defaults: [`roles/newt/defaults/main.yml`](../../infra/ansible/roles/newt/defaults/main.yml) (`newt_version` **1.16.0**, endpoints, asset map). Bump Newt together with Pangolin/Gerbil pins ([OVERVIEW.md](OVERVIEW.md#version-matrix-pin-together)).
 
 Site name = inventory hostname. Newt sites are required before Incus remotes (`--incus`). Public raw TCP resources for Incus are created by the `incus` role, not Newt.

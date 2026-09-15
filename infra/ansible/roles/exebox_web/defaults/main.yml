@@ -55,6 +55,12 @@ exebox_web_agent_subdomain: agent
 exebox_web_agent_api_keys_file: /etc/exebox/agent-api-keys
 exebox_web_agent_api_key_once: /root/exebox-agent-api-key
 
+# Incus remote health probe (systemd timer on hub)
+exebox_web_incus_check_src: "{{ playbook_dir }}/../../scripts/check-incus-remotes.sh"
+exebox_web_incus_check_bin: /usr/local/bin/check-incus-remotes
+exebox_web_incus_check_interval: "2min"
+exebox_web_incus_check_fail_threshold: 2
+
 # Traefik shares Gerbil's netns on the compose network `pangolin`.
 # Host gateway (172.17/172.18) does NOT reach host-native processes from Gerbil.
 # Run the app as a container on `pangolin` and target it by Docker DNS name.

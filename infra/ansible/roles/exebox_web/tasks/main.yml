@@ -58,6 +58,9 @@
 - name: Install and start exebox-web systemd unit
   ansible.builtin.include_tasks: service.yml
 
+- name: Install Incus remote health probe timer
+  ansible.builtin.include_tasks: incus_remotes.yml
+
 - name: Ensure Pangolin HTTP resource app.exebox.dev
   ansible.builtin.include_tasks: pangolin_resource.yml
 

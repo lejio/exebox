@@ -122,3 +122,33 @@ Copy from `secrets.yml.example`. Never commit the real file.
 ## Stack
 
 Docker Compose services: `pangolin`, `gerbil`, `traefik` (`network_mode: service:gerbil`). Manual layout matches [Pangolin Docker Compose docs](https://docs.pangolin.net/self-host/manual/docker-compose). Integration API listens on container port `3003`, exposed via Traefik at `api.exebox.dev` ([enable docs](https://docs.pangolin.net/self-host/advanced/integration-api)).
+
+### Version matrix (pin together)
+
+Bump Pangolin, Gerbil, and Newt in the same change. **Never** use `:latest` for Pangolin/Gerbil while Newt is pinned — silent floats break WireGuard and empty `app.exebox.dev` Machines/Environments while `exebox ls` (SSH) still works.
+
+| Component | Ansible default | Notes |
+|-----------|-----------------|-------|
+| Pangolin | `fosrl/pangolin:1.21.0` | `roles/pangolin/defaults` |
+| Gerbil | `fosrl/gerbil:1.4.3` | must match the Pangolin release you pin |
+| Newt | `1.16.0` | `roles/newt/defaults` on every worker |
+| Traefik | `traefik:v3.6` | shares Gerbil netns |
+
+**Cloudflare / Gerbil `base_endpoint`:** If `pangolin.<base>` is orange-cloud (proxied), Newt resolves that name to Cloudflare and **UDP 21820 hole punch fails** (`Site last hole punch is too old`). Ansible sets `gerbil.base_endpoint` to the hub **public IP** (`ansible_host`), not the dashboard hostname. Keep `pangolin.` proxied for HTTPS if you want; WireGuard must target the origin IP (or a grey-cloud DNS name).
+
+### Failure signature (Incus remotes dark)
+
+| Symptom | Likely cause |
+|---------|--------------|
+| Machines all red / Environments empty; `exebox ls` still lists sandboxes | Newt↔Gerbil WireGuard data plane down (dashboard uses `https://gerbil:9443–9445`) |
+| Newt: `SendMessageInterval timed out … newt/wg/get-config` + ICMP ping i/o timeout | Hole punch / WG never established |
+| Cloudflare **521** on `pangolin.` / `app.` after `docker restart gerbil` | Traefik left on dead Gerbil netns |
+| Pangolin: `Site last hole punch is too old` / Newt `get-config` timeout | `gerbil.base_endpoint` points at Cloudflare-proxied DNS; set to hub public IP |
+
+Recovery:
+
+1. Prefer `/usr/local/bin/restart-pangolin-stack` (or `./infra/scripts/restart-pangolin-stack.sh` on the hub) — never restart Gerbil alone.
+2. After editing `config.yml` (`gerbil.base_endpoint`), recreate **pangolin** too (`docker compose up -d --force-recreate` in `/opt/pangolin`) so the control plane advertises the new UDP endpoint.
+3. Align Newt: `./infra/scripts/bootstrap.sh --newt` after bumping `newt_version`.
+4. Confirm UDP **51820** / **21820** on the hub and provider security lists; `base_endpoint` must be the hub **public IP** (or grey-cloud DNS), not a Cloudflare-proxied hostname.
+5. Hub timer `check-incus-remotes.timer` logs to `/var/log/exebox/incus-remotes.log`; consecutive failures exit non-zero.

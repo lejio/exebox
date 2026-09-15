@@ -114,7 +114,7 @@ services:
   # Optional hub profile: real Pangolin + Gerbil + Traefik (local TLS, no ACME).
   pangolin:
     profiles: ["hub"]
-    image: docker.io/fosrl/pangolin:latest
+    image: docker.io/fosrl/pangolin:1.21.0
     container_name: pangolin
     restart: unless-stopped
     volumes:
@@ -129,7 +129,7 @@ services:
 
   gerbil:
     profiles: ["hub"]
-    image: docker.io/fosrl/gerbil:latest
+    image: docker.io/fosrl/gerbil:1.4.3
     container_name: gerbil
     restart: unless-stopped
     depends_on:

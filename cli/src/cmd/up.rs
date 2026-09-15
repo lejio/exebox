@@ -44,6 +44,20 @@ pub struct UpArgs {
     memory: Option<String>,
 }
 
+impl UpArgs {
+    /// Construct args for `exebox deploy` when the sandbox is missing.
+    pub fn for_deploy(name: String, memory: Option<String>, worker: Option<String>) -> Self {
+        Self {
+            name,
+            worker,
+            image: None,
+            from: None,
+            r#type: None,
+            memory,
+        }
+    }
+}
+
 pub async fn run(args: UpArgs) -> Result<()> {
     validate_name(&args.name)?;
     if args.from.is_some() && args.image.is_some() {
@@ -360,6 +374,7 @@ pub async fn run(args: UpArgs) -> Result<()> {
                         &ip,
                         &cfg.domain,
                         cfg.guest_http_port,
+                        crate::pangolin::Visibility::Public,
                     )
                     .await
                 {

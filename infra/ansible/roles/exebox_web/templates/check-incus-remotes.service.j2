@@ -1,0 +1,16 @@
+[Unit]
+Description=Exebox Incus remote health probe
+After=docker.service
+Wants=docker.service
+
+[Service]
+Type=oneshot
+ExecStart={{ exebox_web_incus_check_bin }}
+Environment=INCUS_WORKERS_FILE=/etc/exebox/incus-workers.json
+Environment=INCUS_CLIENT_CERT={{ exebox_web_incus_cert }}
+Environment=INCUS_CLIENT_KEY={{ exebox_web_incus_key }}
+Environment=EXEBOX_REMOTE_FAIL_THRESHOLD={{ exebox_web_incus_check_fail_threshold }}
+Nice=10
+
+[Install]
+WantedBy=multi-user.target

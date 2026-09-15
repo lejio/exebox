@@ -2,6 +2,7 @@
 
 use crate::config::Config;
 use crate::name::validate_name;
+use crate::pangolin::Visibility;
 use crate::resolve;
 use anyhow::{bail, Context, Result};
 use clap::Args;
@@ -10,6 +11,14 @@ use clap::Args;
 pub struct HttpsArgs {
     /// Sandbox name (human alias)
     name: String,
+
+    /// Open the URL without Pangolin login (default for `exebox up` / `https`)
+    #[arg(long, conflicts_with = "private")]
+    public: bool,
+
+    /// Require Pangolin login (SSO on)
+    #[arg(long, conflicts_with = "public")]
+    private: bool,
 }
 
 pub async fn run(args: HttpsArgs) -> Result<()> {
@@ -20,6 +29,13 @@ pub async fn run(args: HttpsArgs) -> Result<()> {
             "pangolin not configured — run `exebox init --force` with \
              pangolin_api_key/org_id in hubs/secrets.yml"
         );
+    };
+
+    let visibility = if args.private {
+        Visibility::Private
+    } else {
+        // Default public (matches historical `exebox https` / `up` behavior)
+        Visibility::Public
     };
 
     let cert = Config::expand_home(&cfg.client_cert);
@@ -35,8 +51,8 @@ pub async fn run(args: HttpsArgs) -> Result<()> {
 
     let http = crate::pangolin::GuestHttpsClient::new(pangolin)?;
     println!(
-        "Routing https://{}.{} → {}:{} on {}…",
-        args.name, cfg.domain, guest_ip, cfg.guest_http_port, worker.name
+        "Routing https://{}.{} → {}:{} on {} ({})…",
+        args.name, cfg.domain, guest_ip, cfg.guest_http_port, worker.name, visibility
     );
     let url = http
         .ensure(
@@ -45,8 +61,9 @@ pub async fn run(args: HttpsArgs) -> Result<()> {
             &guest_ip,
             &cfg.domain,
             cfg.guest_http_port,
+            visibility,
         )
         .await?;
-    println!("HTTPS: {url}");
+    println!("HTTPS: {url}  ({visibility})");
     Ok(())
 }

@@ -151,6 +151,12 @@ test_cli_execute_bases_layout() {
     "main wires https subcommand"
   assert_contains "$(cat "$ROOT/.agents/CLI/OVERVIEW.md")" "exebox https" \
     "docs document exebox https for existing sandboxes"
+  assert_file_exists "$ROOT/cli/src/cmd/deploy.rs" "deploy command module"
+  assert_file_exists "$ROOT/cli/src/cmd/share.rs" "share command module"
+  assert_contains "$(cat "$ROOT/cli/src/main.rs")" "Commands::Deploy" "main wires deploy"
+  assert_contains "$(cat "$ROOT/cli/src/main.rs")" "Commands::Share" "main wires share"
+  assert_contains "$(cat "$ROOT/.agents/CLI/OVERVIEW.md")" "exebox deploy" \
+    "docs document exebox deploy"
   assert_contains "$(cat "$ROOT/cli/src/config.rs")" "guest_http_port" \
     "config has guest_http_port"
   assert_contains "$(cat "$ROOT/cli/src/name.rs")" "is_reserved_guest_subdomain" \

@@ -6,6 +6,6 @@
 
 - name: Restart pangolin stack
   ansible.builtin.command:
-    # Force recreate so bind-mounted config.yml changes (e.g. Integration API) take effect
+    # Force recreate gerbil+traefik together (Traefik shares Gerbil's netns).
     cmd: docker compose up -d --force-recreate
     chdir: "{{ pangolin_install_dir }}"

@@ -41,10 +41,13 @@ services:
     image: {{ pangolin_traefik_image }}
     container_name: traefik
     restart: unless-stopped
+    # Shares Gerbil's netns — never restart Gerbil alone (use restart-pangolin-stack.sh).
     network_mode: service:gerbil
     depends_on:
       pangolin:
         condition: service_healthy
+      gerbil:
+        condition: service_started
     command:
       - --configFile=/etc/traefik/traefik_config.yml
 {% if pangolin_acme_challenge | default('http') == 'dns' and (pangolin_acme_dns_env | default({}) | length > 0) %}

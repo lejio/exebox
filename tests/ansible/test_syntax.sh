@@ -144,6 +144,8 @@ test_pangolin_raw_tcp_ports_template() {
   defaults="$PANGOLIN_ROLE/defaults/main.yml"
   traefik="$PANGOLIN_ROLE/templates/traefik_config.yml.j2"
   assert_contains "$(cat "$compose")" "pangolin_raw_tcp_ports" "compose publishes raw TCP ports"
+  assert_contains "$(cat "$compose")" "condition: service_started" \
+    "traefik depends_on gerbil (shared netns)"
   assert_contains "$(cat "$defaults")" "9443" "defaults include Incus proxy port 9443"
   assert_contains "$(cat "$defaults")" "9445" "defaults include Incus proxy port 9445"
   assert_contains "$(cat "$defaults")" "9452" "defaults pre-expand to Incus proxy port 9452"
@@ -151,8 +153,39 @@ test_pangolin_raw_tcp_ports_template() {
     "hub raw TCP ports must not publish 8443 (Gerbil SNI)"
   assert_not_contains "$(cat "$defaults")" "- 8445" \
     "hub raw TCP ports must not publish 8445 (legacy map)"
+  assert_not_contains "$(cat "$defaults")" "fosrl/pangolin:latest" \
+    "pangolin image must be pinned (not :latest)"
+  assert_not_contains "$(cat "$defaults")" "fosrl/gerbil:latest" \
+    "gerbil image must be pinned (not :latest)"
+  assert_contains "$(cat "$defaults")" "fosrl/pangolin:1.21.0" "pangolin pin 1.21.0"
+  assert_contains "$(cat "$defaults")" "fosrl/gerbil:1.4.3" "gerbil pin 1.4.3"
+  assert_contains "$(cat "$PANGOLIN_ROLE/templates/config.yml.j2")" "ansible_host" \
+    "gerbil base_endpoint defaults to hub public IP (not CF-proxied DNS)"
   assert_contains "$(cat "$traefik")" "tcp-{{ port }}" \
     "traefik defines tcp-<port> entrypoints for raw TCP"
+  assert_file_exists "$REPO_ROOT/infra/scripts/restart-pangolin-stack.sh" \
+    "restart-pangolin-stack.sh exists"
+  assert_contains "$(cat "$PANGOLIN_ROLE/tasks/main.yml")" "restart-pangolin-stack" \
+    "pangolin role installs restart helper"
+}
+
+test_newt_version_pin() {
+  local defaults
+  defaults="$ANSIBLE_DIR/roles/newt/defaults/main.yml"
+  assert_contains "$(cat "$defaults")" 'newt_version: "1.16.0"' "newt pinned to 1.16.0"
+}
+
+test_exebox_incus_remote_probe() {
+  local defaults tasks
+  defaults="$ANSIBLE_DIR/roles/exebox_web/defaults/main.yml"
+  tasks="$ANSIBLE_DIR/roles/exebox_web/tasks/incus_remotes.yml"
+  assert_file_exists "$REPO_ROOT/infra/scripts/check-incus-remotes.sh"
+  assert_file_exists "$tasks"
+  assert_contains "$(cat "$defaults")" "exebox_web_incus_check_bin" \
+    "dashboard defaults include Incus remote probe"
+  assert_contains "$(cat "$ANSIBLE_DIR/roles/exebox_web/tasks/main.yml")" "incus_remotes.yml" \
+    "dashboard installs Incus remote probe"
+  assert_file_exists "$ANSIBLE_DIR/roles/exebox_web/templates/check-incus-remotes.timer.j2"
 }
 
 test_pangolin_wildcard_acme_templates() {
@@ -285,6 +318,8 @@ main() {
   run_test test_incus_cli_prep
   run_test test_incus_pool_agent
   run_test test_pangolin_raw_tcp_ports_template
+  run_test test_newt_version_pin
+  run_test test_exebox_incus_remote_probe
   run_test test_pangolin_wildcard_acme_templates
   run_test test_exebox_web_defaults
   run_test test_exebox_provisioner_role

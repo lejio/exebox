@@ -23,11 +23,17 @@ pangolin_acme_dns_resolvers: []
 #   CLOUDFLARE_DNS_API_TOKEN: "…"
 pangolin_acme_dns_env: {}
 
-# Image tags — bump intentionally
-pangolin_image: docker.io/fosrl/pangolin:latest
-pangolin_gerbil_image: docker.io/fosrl/gerbil:latest
+# Image tags — bump intentionally with Newt (see .agents/PANGOLIN/OVERVIEW.md version matrix).
+# Never use :latest — silent floats break Newt WireGuard / Incus remotes.
+pangolin_image: docker.io/fosrl/pangolin:1.21.0
+pangolin_gerbil_image: docker.io/fosrl/gerbil:1.4.3
 pangolin_traefik_image: docker.io/traefik:v3.6
 pangolin_badger_version: v1.4.0
+
+# Gerbil UDP hole-punch / WireGuard advertise address.
+# Must be a host that Newt can reach on UDP 21820/51820 — NOT a Cloudflare-proxied
+# hostname. Defaults to the hub inventory ansible_host (public IP).
+# pangolin_gerbil_base_endpoint: "74.208.225.71"
 
 pangolin_admin_user: "{{ exebox_admin_user | default('exebox') }}"
 

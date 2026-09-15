@@ -27,7 +27,9 @@ cargo build --release --manifest-path cli/Cargo.toml
 | `exebox save <name> --as <alias>` | Publish a sandbox as a reusable local base image |
 | `exebox bases` | List saved bases across workers |
 | `exebox bases rm <alias>` | Delete a saved base (image removed when last alias) |
-| `exebox https <name>` | Ensure Pangolin route `https://<name>.<domain>` → guest `:80` (for sandboxes created before routing, or after IP change) |
+| `exebox https <name>` | Ensure Pangolin route `https://<name>.<domain>` → guest `:80` (for sandboxes created before routing, or after IP change). `--public` (default) or `--private` |
+| `exebox deploy [name]` | Sync + build + run a Node/Next.js app on a sandbox; guest HTTPS **private** (Pangolin login) by default; `--public` to open |
+| `exebox share <name> --public|--private` | Toggle guest HTTPS visibility without re-deploying |
 
 `exebox up` options: `--worker`, `--image`, `--from <base>`, `--type vm|container` (default from `worker.kvm`), `--memory 1|2|4` (GiB; default `1`). `--from` and `--image` are mutually exclusive. `--memory` above `1` skips warm-pool claim (warm stock is always 1GiB).
 
@@ -60,6 +62,46 @@ exebox bases rm mybase
 
 `exebox up --from` skips warm-pool claim (cold create from the local image).
 
+### Deploy (Node / Next.js)
+
+From a project root:
+
+```bash
+exebox deploy                    # name = directory basename; HTTPS private
+exebox deploy flashcards --public --memory 2
+exebox share flashcards --private
+```
+
+Pipeline: ensure sandbox (`up` if missing) → tar sync (excludes `node_modules`, `.next`, `.git`, …) via worker `incus file push` → Node 22 + `cap_net_bind_service` → `npm ci` / build → systemd `exebox-app.service` on `:80` → Pangolin route → edge health check.
+
+Optional `exebox.toml` in the project (CLI flags win):
+
+```toml
+name = "flashcards"
+memory = 2          # 1 | 2 | 4
+public = false
+# port = 80
+
+[build]
+install = "npm ci"
+command = "npm run build"
+
+[start]
+command = "node server.js"
+cwd = ".next/standalone"
+```
+
+Auto-detect: `package.json` + `next` → Next standalone (`output: "standalone"` required in `next.config`; deploy will not rewrite your config). Plain Node uses `npm run build` (if present) and `npm start`. Next.js sandboxes default to **2GiB** when memory is omitted.
+
+Visibility:
+
+- `exebox up` / `exebox https` — **public** (SSO off), same as today
+- `exebox deploy` — **private** (SSO on + org Member/user grants) unless `--public` or `public = true`
+- `exebox share` — flip later without syncing code
+
+Guest HTTPS still needs a healthy worker Newt tunnel. If the guest answers on `:80` but `https://<name>.<domain>` fails (502/504/timeout), deploy errors with a Newt hint and does **not** install socat/Traefik workarounds.
+
+
 ## How it works
 
 1. **Placement** — prefer reachable KVM workers for the chosen arch; if none, use a non-KVM worker (container). Arch preference: host arch when available, else amd64 KVM when present. Within a tier, prefer workers with warm-ready stock (unless `--from`). Worker Incus discovery (SSH tunnel + list) for `up` and ephemeral `execute` runs **in parallel**.
@@ -69,7 +111,7 @@ exebox bases rm mybase
 5. **Warm claim (fast path)** — PATCH pool markers on an existing `ebx-<hex>` (no rename). Single `instance_state` for IPv4 (no ready poll). If `user.exebox.ssh_ready=1`, skip guest SSH setup (operator pubkey was pre-baked by the pool agent). Else one-shot key inject (no 2s re-lock sleep). Pool refill is kicked detached.
 6. **Cold create** — allocate `ebx-<hex>`, wait for agent/IP, then install openssh via worker download + `incus file push`, unlock the guest user, inject `ssh_pubkey` (with re-lock retry). Cloud-init user-data sets `lock_passwd: false`.
 7. **Guest SSH** — managed SSH config uses `ProxyCommand` through the worker and a dedicated Exebox `known_hosts` (not only `~/.ssh/known_hosts`). `exebox up`/`down` run `ssh-keygen -R` for the guest IP/DNS so recreate-at-same-IP does not trip host-key mismatch.
-8. **Guest HTTPS** — when `config.json` has `pangolin` (`api_base` / `api_key` / `org_id` from `exebox init` + hubs `secrets.yml`), `up` creates a Pangolin HTTP resource `guest-<name>` (subdomain `<name>`, SSO off) targeting `guest_ip:guest_http_port` (default **80**) on the worker’s Newt site. `down` deletes it. `exebox https <name>` re-creates/refreshes the route for an existing sandbox (e.g. created before Pangolin was configured). Wildcard DNS `*.exebox.dev` must already point at the hub.
+8. **Guest HTTPS** — when `config.json` has `pangolin` (`api_base` / `api_key` / `org_id` from `exebox init` + hubs `secrets.yml`), `up` creates a Pangolin HTTP resource `guest-<name>` (subdomain `<name>`, **SSO off / public**) targeting `guest_ip:guest_http_port` (default **80**). `deploy` uses the same route with **SSO on / private** by default on the worker’s Newt site. `down` deletes it. `exebox https <name>` re-creates/refreshes the route for an existing sandbox (e.g. created before Pangolin was configured). Wildcard DNS `*.exebox.dev` must already point at the hub.
 9. **Execute** — same worker placement (warm prefer unless `--from`); worker discovery runs **in parallel** (shared with `up`); ephemeral claims warm when available then `incus exec` + stop/delete; named runs `incus exec` on an existing sandbox. No guest openssh setup.
 
 ```
@@ -135,4 +177,4 @@ cargo test --manifest-path cli/Cargo.toml
 ./tests/run.sh cli
 ```
 
-Unit coverage: name validation (incl. reserved hub subdomains), SSH config merge, worker placement (KVM prefer + non-KVM fallback + warm prefer), `instance_type_for`, inventory → workers parse, cloud-init snippet, create-instance `limits.memory` (default `1GiB`, optional `2GiB`/`4GiB` via `--memory`) / alias vs opaque id / local vs remote image / ephemeral flag, base alias `exebox/base/…`, guest `incus exec` shell quoting, alias resolve, Pangolin guest-HTTPS helpers (`guest_resource_name`, secrets parse). Shell suite also asserts `wait_ready` tolerates first-boot `Stopped` and execute does not set Incus `ephemeral: true`.
+Unit coverage: name validation + deploy `exebox.toml` merge / Next vs Node detect / visibility flags (incl. reserved hub subdomains), SSH config merge, worker placement (KVM prefer + non-KVM fallback + warm prefer), `instance_type_for`, inventory → workers parse, cloud-init snippet, create-instance `limits.memory` (default `1GiB`, optional `2GiB`/`4GiB` via `--memory`) / alias vs opaque id / local vs remote image / ephemeral flag, base alias `exebox/base/…`, guest `incus exec` shell quoting, alias resolve, Pangolin guest-HTTPS helpers (`guest_resource_name`, secrets parse, Visibility / Member role pick), deploy config/detect. Shell suite also asserts `wait_ready` tolerates first-boot `Stopped` and execute does not set Incus `ephemeral: true`.
