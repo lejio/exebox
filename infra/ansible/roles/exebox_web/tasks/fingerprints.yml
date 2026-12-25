@@ -1,0 +1,50 @@
+---
+# Sets exebox_web_incus_fingerprints ({worker: sha256 hex}) for the workers JSON.
+# A worker's own file wins. Otherwise the pin already on the hub is kept, so an
+# unreachable worker or a fleet worker (not in this inventory) never loses it.
+- name: Read current Incus workers JSON on hub
+  ansible.builtin.slurp:
+    src: "{{ exebox_web_workers_json }}"
+  register: exebox_web_workers_current
+  failed_when: false
+
+- name: Read Incus fingerprint from each inventory worker
+  ansible.builtin.slurp:
+    src: "{{ exebox_web_incus_fingerprint_file }}"
+  delegate_to: "{{ item }}"
+  loop: "{{ groups['workers'] | default([]) }}"
+  register: exebox_web_fingerprint_slurp
+  failed_when: false
+  ignore_unreachable: true
+
+- name: Keep fingerprints already configured on hub
+  ansible.builtin.set_fact:
+    exebox_web_incus_fingerprints: >-
+      {{
+        exebox_web_workers_current.content | default('W10=') | b64decode | from_json
+        | selectattr('fingerprint', 'defined')
+        | selectattr('fingerprint', 'string')
+        | rejectattr('fingerprint', 'equalto', '')
+        | items2dict(key_name='name', value_name='fingerprint')
+      }}
+
+- name: Use fingerprints read from workers
+  ansible.builtin.set_fact:
+    exebox_web_incus_fingerprints: >-
+      {{ exebox_web_incus_fingerprints | combine({item.item: _fingerprint}) }}
+  vars:
+    _fingerprint: "{{ item.content | default('') | b64decode | trim | replace(':', '') | lower }}"
+  loop: "{{ exebox_web_fingerprint_slurp.results | default([]) }}"
+  loop_control:
+    label: "{{ item.item }}"
+  when: _fingerprint is match('^[0-9a-f]{64}$')
+
+- name: Warn about workers without a fingerprint
+  ansible.builtin.debug:
+    msg: >-
+      WARNING: no Incus fingerprint for {{ item.name }}; the dashboard will not
+      verify its server certificate. See .agents/INCUS/OVERVIEW.md.
+  loop: "{{ exebox_web_workers_merged }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: item.name not in exebox_web_incus_fingerprints

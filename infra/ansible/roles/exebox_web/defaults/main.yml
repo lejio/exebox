@@ -32,6 +32,11 @@ exebox_web_incus_proxy_port_map:
   exebox-oci-a: 9444
   exebox-oci-b: 9445
 
+# Worker remotes read by the dashboard, provisioner and health probe.
+exebox_web_workers_json: /etc/exebox/incus-workers.json
+# Path on each worker, written by the incus role. Pins the server certificate.
+exebox_web_incus_fingerprint_file: /etc/exebox/incus/fingerprint
+
 # Hub fleet registry (UI-added hosts). Merged into incus-workers.json.
 exebox_web_fleet_hosts_json: /etc/exebox/fleet/hosts.json
 exebox_web_worker_settings_json: /etc/exebox/worker-settings.json

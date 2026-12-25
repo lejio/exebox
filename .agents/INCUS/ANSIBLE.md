@@ -35,7 +35,7 @@ Playbook:
 6. Copy `exebox-web.crt`; `incus config trust add-certificate` if not already trusted
 7. Ensure `images:` simplestreams remote + profile `exebox` (disk + nic + `limits.memory=1GiB`; no `limits.cpu`)
 8. Pangolin Integration API: ensure raw TCP resource (`http: false`, `protocol: tcp`, unique `proxyPort`) + target `localhost:8443` on the worker’s Newt site. If an existing resource has a stale `proxyPort`, delete and recreate (API cannot update `proxyPort` unless `allow_raw_resources` is enabled).
-9. Write `/etc/exebox/incus/{endpoint,server_name,fingerprint,pool,proxy_port,ssh_jump,kvm,arch}` (+ optional `operator_pubkey` for warm pre-bake)
+9. Write `/etc/exebox/incus/{endpoint,server_name,fingerprint,pool,proxy_port,ssh_jump,kvm,arch}` (+ optional `operator_pubkey` for warm pre-bake). With `incus_fingerprint_export_path` set (by the hub provisioner), also copy the fingerprint to that path on the control node
 10. Install warm-pool agent (`exebox-pool.service` + timer) — see [POOL.md](POOL.md)
 Defaults: [`roles/incus/defaults/main.yml`](../../infra/ansible/roles/incus/defaults/main.yml) (`incus_limits_memory: 1GiB`, `incus_pool_*`, `incus_operator_pubkey` / `incus_operator_pubkey_file`). Set the operator pubkey to the same key the CLI uses (`exebox init` / `config.json` `ssh_pubkey`) so warm claim can skip guest key inject.
 

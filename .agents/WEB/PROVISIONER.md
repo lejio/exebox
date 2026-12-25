@@ -104,6 +104,8 @@ Environments registry is updated internally by the BFF on each SSE/poll via prov
 
 Job steps: `create` → `register` → `base` → `newt` → `incus` → `dashboard_merge`.
 
+The `incus` step passes `incus_fingerprint_export_path=<jobsDir>/<jobId>.fingerprint`, and `dashboard_merge` writes that value as the worker's `fingerprint` so the BFF pins its certificate. If the file is missing or malformed, the job still succeeds and logs a warning.
+
 Compute groups and worker UI overlays live in SQLite (`/var/lib/exebox/exebox.db`). Mail: `/etc/exebox/mail.json` (mode 0600). Legacy JSON paths remain for one-time migration only.
 
 `DELETE /workers/:name` requires JSON `{ "confirmName": "<inventory hostname>" }` matching exactly. Removes the host from `incus-workers.json` + worker settings. If the host is **fleet-owned**, also drops it from the fleet registry (proxy port reusable).

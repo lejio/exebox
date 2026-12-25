@@ -56,6 +56,18 @@ infra/ansible/inventory/group_vars/hubs/incus-client/
 
 Generated automatically on first `--incus` if missing. Never commit the key. Dashboard / BFF should load these as the Incus HTTPS client identity.
 
+### Server certificate pinning
+
+Incus server certificates are self-signed, so clients pin the SHA-256 fingerprint instead of verifying a chain.
+
+- **Dashboard BFF** (`web/src/lib/incus/http.ts`): `PinnedAgent` compares the peer certificate after the TLS handshake and only then hands the socket to the request, so a mismatch sends no request bytes. Do not move this into `checkServerIdentity`: Node skips it when chain verification has failed, which is always the case here.
+- **CLI** (`cli/src/incus/client.rs`): a rustls `ServerCertVerifier` rejects a mismatch during the handshake. `exebox init` writes no `fingerprint`, so add it to `config.json` by hand to pin.
+- **Not pinned:** `check-incus-remotes.sh` uses `curl -k` (it only sends `GET /1.0`).
+
+A worker with no `fingerprint` in `incus-workers.json` is still accepted; the BFF logs one warning per worker per process. How the value gets there: [WEB/ANSIBLE.md](../WEB/ANSIBLE.md#incus-fingerprints).
+
+If a worker's server certificate changes (Incus reinstall), requests fail with `Incus server fingerprint mismatch`. Re-run `--incus`, then `--dashboard`. For a fleet worker, copy its `/etc/exebox/incus/fingerprint` into the hub's `incus-workers.json`.
+
 ### On-disk metadata (workers)
 
 | Path | Meaning |

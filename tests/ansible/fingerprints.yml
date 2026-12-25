@@ -1,0 +1,41 @@
+---
+# Offline converge of the exebox_web fingerprint tasks. The hub and workers are
+# local connections; w-down points at a closed loopback port to be unreachable.
+- name: Build test inventory
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Add workers
+      ansible.builtin.add_host:
+        name: "{{ item }}"
+        groups: workers
+        ansible_connection: "{{ 'ssh' if item == 'w-down' else 'local' }}"
+        ansible_host: 127.0.0.1
+        ansible_port: 1
+      loop: [w-fresh, w-missing, w-bad, w-down]
+
+- name: Render workers JSON
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  vars:
+    exebox_web_workers_json: "{{ work_dir }}/incus-workers.json"
+    exebox_web_incus_fingerprint_file: "{{ work_dir }}/{{ item }}/fingerprint"
+    exebox_web_workers_merged:
+      - {name: w-fresh, endpoint: "https://gerbil:9443", provider: x, arch: amd64, kvm: true}
+      - {name: w-missing, endpoint: "https://gerbil:9444", provider: x, arch: amd64}
+      - {name: w-bad, endpoint: "https://gerbil:9445", provider: x, arch: amd64}
+      - {name: w-down, endpoint: "https://gerbil:9446", provider: x, arch: amd64}
+      - {name: w-fleet, endpoint: "https://gerbil:9447", provider: x, arch: amd64}
+  tasks:
+    - name: Collect fingerprints
+      ansible.builtin.include_tasks: "{{ role_dir }}/tasks/fingerprints.yml"
+
+    - name: Render
+      ansible.builtin.template:
+        src: "{{ role_dir }}/templates/incus-workers.json.j2"
+        dest: "{{ exebox_web_workers_json }}"
+        mode: "0640"

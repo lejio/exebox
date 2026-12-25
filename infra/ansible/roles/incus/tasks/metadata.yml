@@ -27,6 +27,16 @@
     content: "{{ incus_fingerprint_cmd.stdout }}\n"
     mode: "0644"
 
+# Set by the hub provisioner (Add Server) to pin the new worker.
+- name: Export Incus fingerprint to the control node
+  when: incus_fingerprint_export_path | default('') | length > 0
+  ansible.builtin.copy:
+    dest: "{{ incus_fingerprint_export_path }}"
+    content: "{{ incus_fingerprint_cmd.stdout }}\n"
+    mode: "0644"
+  delegate_to: localhost
+  become: false
+
 - name: Write Incus storage pool metadata
   ansible.builtin.copy:
     dest: "{{ incus_meta_dir }}/pool"

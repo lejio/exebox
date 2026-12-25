@@ -22,7 +22,7 @@ Offline test catalog. Keep this file current whenever you add, change, or remove
 | `scripts` | `bash` only (stubs `terraform` / `ansible-playbook`) |
 | `ansible` | `ansible-playbook` (skips if missing) |
 | `terraform` | `terraform` ≥ 1.5 (skips if missing; `validate` downloads providers once) |
-| `web` | `node` ≥ 22 preferred (`--experimental-strip-types`; skips if missing) |
+| `web` | `node` ≥ 22 preferred (`--experimental-strip-types`; skips if missing); `openssl` for the pinning test (skips if missing) |
 | `provisioner` | `node` ≥ 22; builds `provisioner/dist` if needed |
 | `cli` | `cargo` / `rustc` (skips cargo test if missing; layout asserts still run) |
 | `local` | `bash` + `openssl`; `node` for mock Incus HTTP shape (skips if missing) |
@@ -45,11 +45,13 @@ tests/
     test_deploy.sh
   ansible/
     test_syntax.sh
+    fingerprints.yml         # local converge of the fingerprint tasks
   terraform/
     test_validate.sh
   web/
     test_web.sh
     test_incus_map.mts
+    test_incus_pinning.mts
     test_arch.mts
     test_group_filter.mts
     test_mail.mts
@@ -126,9 +128,10 @@ Protects [`infra/scripts/deploy.sh`](infra/scripts/deploy.sh) (full-stack wrappe
 | `test_pangolin_raw_tcp_ports_template` | Gerbil compose publishes Incus raw TCP ports `9443`–`9452` (not `8443`); Traefik has `tcp-<port>` entrypoints |
 | `test_pangolin_wildcard_acme_templates` | DNS-01 / `*.base` wildcard ACME: defaults HTTP-01, Traefik `dnsChallenge` + wildcard SAN, Pangolin `prefer_wildcard_cert`, compose DNS env, role assert + secrets example |
 | `test_exebox_web_defaults` | Dashboard defaults: port 3080, subdomain `app`, Docker on `pangolin` network, fleet merge + worker-settings + compute-groups + mail paths + provisioner socket; Pangolin env in web.env; role-based SSO grant; `disable_user_create_org: true`; creates local Pangolin site; apex marketing is Vercel (`site/`), not a Pangolin landing resource |
+| `test_exebox_web_fingerprints` | Converges `exebox_web/tasks/fingerprints.yml` + `incus-workers.json.j2` on local connections: valid worker fingerprint written; missing / malformed / unreachable workers omitted with a warning, or keep the pin already on the hub |
 | `test_exebox_provisioner_role` | `exebox_provisioner` defaults (SQLite `db_path`, worker-settings/compute-groups migration paths, mail, `EXEBOX_DB_PATH` in env template) + playbook syntax-check |
 
-Fixture inventory: [`tests/fixtures/inventory/hosts.yml`](tests/fixtures/inventory/hosts.yml) (worker + hub groups). Does not converge roles on live hosts.
+Fixture inventory: [`tests/fixtures/inventory/hosts.yml`](tests/fixtures/inventory/hosts.yml) (worker + hub groups). Does not converge roles on live hosts (the fingerprint test uses local connections and a closed loopback port).
 
 ### `terraform` — `tests/terraform/test_validate.sh`
 
@@ -144,6 +147,7 @@ No `apply`. Work dir is a temp copy so the real tree is not polluted.
 | Test | What it asserts |
 |------|-----------------|
 | `test_incus_map` | `map.ts` DTO helpers (memory/disk ratios, `diskFromPoolResources`, worker/env mapping + alias/`instanceId`/`startedAt`/`formatUptime`, `isAssignableEnvironment` / registry filter by instance id, filters warm-pool instances, `poolTotals` skips disabled, label/notes, formatters) via `node --experimental-strip-types` |
+| `test_incus_pinning` | `http.ts` against a local TLS server with a self-signed cert: wrong fingerprint refused before any request byte arrives; right one accepted (with or without colons) and its connection reused, but not for another pin; no fingerprint accepted with one warning; stalled handshake times out |
 | `test_arch_labels` | `arch.ts` maps `amd64`/`arm64` to display labels `x86` / `ARM` |
 | `test_group_filter` | `groups/filter.ts` filters workers/environments by all / ungrouped / group id |
 | `test_mail_template` | Exebox invite email subject/HTML/text include Accept invitation + invite link |
@@ -156,7 +160,7 @@ No `apply`. Work dir is a temp copy so the real tree is not polluted.
 
 | Test | What it asserts |
 |------|-----------------|
-| `test_provisioner_units` | Port allocator skips reserved 9443–9445; fleet save/load + inventory YAML; workers JSON merge preserves existing; worker-settings patch/clear + `groupId`; compute-groups CRUD; mail.json save/redact; removeHost + removeWorkerEntry frees port; registry lists all v1 adapters; unknown provider rejected; custom/bare_metal resolve; create adapters dry-run; SQLite open/WAL schema; groups + worker-settings DB round-trip; metrics insert/history/prune; audit events; **environments upsert/reconcile with `instanceId` (scoped + full)/delete**; one-time JSON → DB migration (`tests/provisioner/test_provisioner.mjs` against `provisioner/dist`) |
+| `test_provisioner_units` | Port allocator skips reserved 9443–9445; fleet save/load + inventory YAML; workers JSON merge preserves existing; fingerprint file validated, merged and kept; worker-settings patch/clear + `groupId`; compute-groups CRUD; mail.json save/redact; removeHost + removeWorkerEntry frees port; registry lists all v1 adapters; unknown provider rejected; custom/bare_metal resolve; create adapters dry-run; SQLite open/WAL schema; groups + worker-settings DB round-trip; metrics insert/history/prune; audit events; **environments upsert/reconcile with `instanceId` (scoped + full)/delete**; one-time JSON → DB migration (`tests/provisioner/test_provisioner.mjs` against `provisioner/dist`) |
 
 ### `cli` — `tests/cli/test_cli.sh`
 

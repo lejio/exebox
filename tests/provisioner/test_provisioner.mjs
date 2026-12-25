@@ -13,7 +13,7 @@ const dist = join(root, "provisioner/dist");
 
 const { allocateProxyPort, appendHost, EMPTY_FLEET, fleetToInventoryYaml, loadFleet, removeHost, saveFleet } =
   await import(pathToFileURL(join(dist, "fleet.js")).href);
-const { atomicWriteWorkersJson, mergeWorkersJson, removeWorkerEntry } = await import(
+const { atomicWriteWorkersJson, mergeWorkersJson, readFingerprintFile, removeWorkerEntry } = await import(
   pathToFileURL(join(dist, "workers-merge.js")).href
 );
 const {
@@ -130,6 +130,23 @@ const dir = mkdtempSync(join(tmpdir(), "exebox-prov-"));
   atomicWriteWorkersJson(workersPath, merged);
   const roundtrip = JSON.parse(readFileSync(workersPath, "utf8"));
   assert.equal(roundtrip.length, 2);
+
+  // Fingerprint from the incus role is stored, then kept by later merges.
+  const fp = "ab".repeat(32);
+  const fpPath = join(dir, "job.fingerprint");
+  assert.equal(readFingerprintFile(fpPath), undefined);
+  writeFileSync(fpPath, "garbage\n");
+  assert.equal(readFingerprintFile(fpPath), undefined);
+  writeFileSync(fpPath, `${fp}\n`);
+  assert.equal(readFingerprintFile(fpPath), fp);
+  const opts = { workersPath, fleet, endpointHost: "gerbil" };
+  atomicWriteWorkersJson(
+    workersPath,
+    mergeWorkersJson({ ...opts, fingerprints: { "exebox-custom-1": fp } }),
+  );
+  const again = mergeWorkersJson(opts);
+  assert.equal(again.find((w) => w.name === "exebox-custom-1").fingerprint, fp);
+  assert.equal(again.find((w) => w.name === "exebox-contabo").fingerprint, undefined);
 }
 
 {
