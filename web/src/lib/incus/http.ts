@@ -1,5 +1,7 @@
 import { createHash, X509Certificate } from "node:crypto";
 import https from "node:https";
+import type { Duplex } from "node:stream";
+import tls from "node:tls";
 import type { IncusResponse, IncusWorkerConfig } from "./types";
 
 function normalizeFingerprint(fp: string): string {
@@ -12,6 +14,86 @@ function fingerprintFromDer(der: Buffer): string {
   } catch {
     return createHash("sha256").update(der).digest("hex");
   }
+}
+
+type PinnedRequestOptions = https.RequestOptions & {
+  /** Agent options win over request options, so `timeout` cannot carry this. */
+  handshakeTimeoutMs?: number;
+};
+
+/**
+ * Agent that hands out a socket only after the server certificate matches the
+ * pinned fingerprint, so no request bytes reach any other server. Incus
+ * certificates are self-signed, and Node skips `checkServerIdentity` when chain
+ * verification has failed, so the check has to happen here.
+ */
+class PinnedAgent extends https.Agent {
+  readonly fingerprint: string;
+
+  constructor(fingerprint: string) {
+    // keepAlive and timeout match https.globalAgent.
+    super({
+      keepAlive: true,
+      timeout: 5_000,
+      rejectUnauthorized: false,
+      maxCachedSessions: 0,
+    });
+    this.fingerprint = fingerprint;
+  }
+
+  override createConnection(
+    options: tls.ConnectionOptions & PinnedRequestOptions,
+    callback?: (err: Error | null, stream: Duplex) => void,
+  ): Duplex | null | undefined {
+    const socket = tls.connect({
+      ...options,
+      timeout: options.handshakeTimeoutMs ?? options.timeout,
+    } as tls.ConnectionOptions);
+    const fail = (err: Error) => callback?.(err, socket);
+    // The request cannot see this socket yet, so it cannot time it out.
+    const onTimeout = () => socket.destroy(new Error("timeout"));
+    socket.once("error", fail);
+    socket.once("timeout", onTimeout);
+    socket.once("secureConnect", () => {
+      const raw = socket.getPeerCertificate().raw;
+      if (!raw || fingerprintFromDer(raw) !== this.fingerprint) {
+        socket.destroy(
+          Object.assign(new Error("Incus server fingerprint mismatch"), {
+            code: "ERR_TLS_FINGERPRINT_MISMATCH",
+          }),
+        );
+        return;
+      }
+      socket.off("error", fail);
+      socket.off("timeout", onTimeout);
+      callback?.(null, socket);
+    });
+    return undefined;
+  }
+}
+
+/** One agent per fingerprint: a pooled socket was checked against that pin. */
+const pinnedAgents = new Map<string, PinnedAgent>();
+const warnedUnpinned = new Set<string>();
+
+/** Pinned agent for the worker, or undefined (default agent) without a pin. */
+function agentFor(worker: IncusWorkerConfig): https.Agent | undefined {
+  if (!worker.fingerprint) {
+    if (!warnedUnpinned.has(worker.name)) {
+      warnedUnpinned.add(worker.name);
+      console.warn(
+        `[incus] worker ${worker.name} has no fingerprint configured; its server certificate is not verified`,
+      );
+    }
+    return undefined;
+  }
+  const fingerprint = normalizeFingerprint(worker.fingerprint);
+  let agent = pinnedAgents.get(fingerprint);
+  if (!agent) {
+    agent = new PinnedAgent(fingerprint);
+    pinnedAgents.set(fingerprint, agent);
+  }
+  return agent;
 }
 
 export type IncusRequestResult<T> =
@@ -40,37 +122,30 @@ function incusHttpsRequest(
     opts.body === undefined ? undefined : JSON.stringify(opts.body);
 
   return new Promise((resolve) => {
-    const req = https.request(
-      {
-        protocol: base.protocol,
-        hostname: base.hostname,
-        port: base.port || 443,
-        path: urlPath,
-        method,
-        headers: {
-          Accept: opts.accept ?? "application/json",
-          ...(payload
-            ? {
-                "Content-Type": "application/json",
-                "Content-Length": Buffer.byteLength(payload),
-              }
-            : {}),
-        },
-        cert,
-        key,
-        rejectUnauthorized: false,
-        timeout: timeoutMs,
-        checkServerIdentity: (_host, peerCert) => {
-          if (!worker.fingerprint) return undefined;
-          const raw = (peerCert as { raw?: Buffer }).raw;
-          if (!raw) return undefined;
-          const fp = fingerprintFromDer(raw);
-          if (fp === worker.fingerprint) return undefined;
-          return Object.assign(new Error("Incus server fingerprint mismatch"), {
-            code: "ERR_TLS_FINGERPRINT_MISMATCH",
-          });
-        },
+    const requestOptions: PinnedRequestOptions = {
+      protocol: base.protocol,
+      hostname: base.hostname,
+      port: base.port || 443,
+      path: urlPath,
+      method,
+      headers: {
+        Accept: opts.accept ?? "application/json",
+        ...(payload
+          ? {
+              "Content-Type": "application/json",
+              "Content-Length": Buffer.byteLength(payload),
+            }
+          : {}),
       },
+      cert,
+      key,
+      agent: agentFor(worker),
+      rejectUnauthorized: false,
+      timeout: timeoutMs,
+      handshakeTimeoutMs: timeoutMs,
+    };
+    const req = https.request(
+      requestOptions,
       (res) => {
         const chunks: Buffer[] = [];
         res.on("data", (c) => chunks.push(c));

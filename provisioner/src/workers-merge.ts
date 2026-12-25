@@ -16,11 +16,20 @@ export type WorkerEntry = {
   fingerprint?: string;
 };
 
+/** Read a fingerprint file written by the incus role. Undefined unless valid. */
+export function readFingerprintFile(path: string): string | undefined {
+  if (!existsSync(path)) return undefined;
+  const fp = readFileSync(path, "utf8").trim().replace(/:/g, "").toLowerCase();
+  return /^[0-9a-f]{64}$/.test(fp) ? fp : undefined;
+}
+
 /** Merge existing workers JSON with fleet worker hosts (by name). Atomic write. */
 export function mergeWorkersJson(opts: {
   workersPath: string;
   fleet: FleetRegistry;
   endpointHost: string;
+  /** Freshly read fingerprints by worker name; others keep their current one. */
+  fingerprints?: Record<string, string>;
 }): WorkerEntry[] {
   let existing: WorkerEntry[] = [];
   if (existsSync(opts.workersPath)) {
@@ -71,7 +80,7 @@ export function mergeWorkersJson(opts: {
       provider: h.provider || "custom",
       arch: h.arch || "amd64",
       kvm: kvm === true,
-      fingerprint: prev?.fingerprint,
+      fingerprint: opts.fingerprints?.[h.name] ?? prev?.fingerprint,
     });
   }
 

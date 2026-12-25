@@ -185,10 +185,13 @@
       (Bearer token for https://{{ exebox_web_agent_subdomain }}.{{ exebox_web_base_domain }}/api/v1/).
       Hash file: {{ exebox_web_agent_api_keys_file }}.
 
+- name: Collect Incus server certificate fingerprints
+  ansible.builtin.include_tasks: fingerprints.yml
+
 - name: Render Incus workers JSON
   ansible.builtin.template:
     src: incus-workers.json.j2
-    dest: /etc/exebox/incus-workers.json
+    dest: "{{ exebox_web_workers_json }}"
     owner: root
     group: "{{ exebox_web_user }}"
     mode: "0640"

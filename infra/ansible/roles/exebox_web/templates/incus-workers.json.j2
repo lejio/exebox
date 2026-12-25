@@ -5,7 +5,9 @@
     "endpoint": {{ w.endpoint | to_json }},
     "provider": {{ w.provider | to_json }},
     "arch": {{ w.arch | to_json }},
-    "kvm": {{ (w.kvm | default(false)) | bool | to_json }}
+    "kvm": {{ (w.kvm | default(false)) | bool | to_json }}{% if exebox_web_incus_fingerprints[w.name] is defined %},
+    "fingerprint": {{ exebox_web_incus_fingerprints[w.name] | to_json }}{% endif %}
+
   }{% if not loop.last %},{% endif %}
 
 {% endfor %}

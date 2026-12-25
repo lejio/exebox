@@ -136,7 +136,7 @@ Path (Linux): `~/.config/exebox/config.json`
 - `transport` — `ssh` (default) or `https`
 - `client_cert` / `client_key` — reuse gitignored `infra/ansible/inventory/group_vars/hubs/incus-client/exebox-web.{crt,key}` (v1)
 - `ssh_pubkey` — injected into guests (cold create / warm fallback); must match worker `/etc/exebox/incus/operator_pubkey` for warm pre-bake skip
-- `workers[]` — `endpoint`, `arch`, `ssh_jump`, `kvm`, optional `fingerprint`
+- `workers[]` — `endpoint`, `arch`, `ssh_jump`, `kvm`, optional `fingerprint` (SHA-256 hex; pins the Incus server cert. `exebox init` does not set it)
 - `image` — default `ubuntu/24.04/cloud` (simplestreams)
 - `profile` — `exebox` (Ansible-managed on workers; `limits.memory=1GiB`, CPU shared)
 - `known_hosts` — sibling file used only for Incus API SSH tunnels

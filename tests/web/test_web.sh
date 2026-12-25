@@ -28,6 +28,26 @@ test_incus_map() {
   fi
 }
 
+test_incus_pinning() {
+  if ! command -v node >/dev/null 2>&1 || ! command -v openssl >/dev/null 2>&1; then
+    echo "SKIP: node or openssl not on PATH" >&2
+    return 0
+  fi
+  local out rc
+  set +e
+  out="$(
+    cd "$REPO_ROOT" &&
+      node --experimental-strip-types "$TESTS_DIR/web/test_incus_pinning.mts" 2>&1
+  )"
+  rc=$?
+  set -e
+  if [[ "$rc" -ne 0 ]]; then
+    echo "$out" >&2
+  fi
+  assert_exit 0 "$rc" "incus pinning test exit"
+  assert_contains "$out" "OK tests/web/test_incus_pinning" "incus pinning ok marker"
+}
+
 test_arch_labels() {
   if ! command -v node >/dev/null 2>&1; then
     echo "SKIP: node not on PATH" >&2
@@ -302,6 +322,7 @@ test_brand_assets() {
 main() {
   echo "suite: web"
   run_test test_incus_map
+  run_test test_incus_pinning
   run_test test_arch_labels
   run_test test_group_filter
   run_test test_mail_template

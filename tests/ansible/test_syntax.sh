@@ -282,6 +282,64 @@ test_exebox_web_defaults() {
     "invitees cannot create Pangolin orgs"
 }
 
+test_exebox_web_fingerprints() {
+  local role work out rc fresh old got
+  role="$ANSIBLE_DIR/roles/exebox_web"
+  work="$(mktemp -d)"
+  fresh="$(printf 'a%.0s' {1..64})"
+  old="$(printf 'b%.0s' {1..64})"
+  mkdir -p "$work/w-fresh" "$work/w-bad"
+  printf '%s\n' "$fresh" >"$work/w-fresh/fingerprint"
+  echo "not-a-fingerprint" >"$work/w-bad/fingerprint"
+  render_workers() {
+    set +e
+    out="$(
+      cd "$ANSIBLE_DIR" &&
+        ansible-playbook "$TESTS_DIR/ansible/fingerprints.yml" -i localhost, \
+          -e "work_dir=$work" -e "role_dir=$role" 2>&1
+    )"
+    rc=$?
+    set -e
+    if [[ "$rc" -ne 0 ]]; then echo "$out" >&2; fi
+    assert_exit 0 "$rc" "$1"
+    got="$(
+      python3 - "$work/incus-workers.json" <<'PY'
+import json, sys
+for w in json.load(open(sys.argv[1])):
+    print(w["name"], w.get("fingerprint", "none"))
+PY
+    )"
+  }
+
+  render_workers "fingerprints converge without a workers JSON"
+  assert_eq "w-fresh $fresh
+w-missing none
+w-bad none
+w-down none
+w-fleet none" "$got" "only valid worker fingerprints are written"
+  assert_contains "$out" "no Incus fingerprint for w-missing" "missing fingerprint warns"
+
+  python3 - "$work/incus-workers.json" "$old" <<'PY'
+import json, sys
+data = json.load(open(sys.argv[1]))
+for w in data:
+    w["fingerprint"] = sys.argv[2]
+json.dump(data, open(sys.argv[1], "w"))
+PY
+  render_workers "fingerprints converge with a workers JSON"
+  assert_eq "w-fresh $fresh
+w-missing $old
+w-bad $old
+w-down $old
+w-fleet $old" "$got" "worker value wins; other pins are kept"
+  rm -rf "$work"
+
+  assert_contains "$(cat "$role/tasks/config.yml")" "fingerprints.yml" \
+    "dashboard config collects fingerprints"
+  assert_contains "$(cat "$ANSIBLE_DIR/roles/incus/tasks/metadata.yml")" \
+    "incus_fingerprint_export_path" "incus role exports fingerprint for the provisioner"
+}
+
 test_exebox_provisioner_role() {
   local defaults playbook
   defaults="$ANSIBLE_DIR/roles/exebox_provisioner/defaults/main.yml"
@@ -322,6 +380,7 @@ main() {
   run_test test_exebox_incus_remote_probe
   run_test test_pangolin_wildcard_acme_templates
   run_test test_exebox_web_defaults
+  run_test test_exebox_web_fingerprints
   run_test test_exebox_provisioner_role
   assert_summary "ansible"
 }

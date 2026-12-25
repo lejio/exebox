@@ -26,6 +26,7 @@ import type {
 import {
   atomicWriteWorkersJson,
   mergeWorkersJson,
+  readFingerprintFile,
 } from "./workers-merge.js";
 
 type Adapters = ReturnType<typeof buildRegistry>;
@@ -217,14 +218,18 @@ export async function runJob(
       }
       saveJob(cfg.jobsDir, job);
 
-      // incus
+      // incus (the role also copies the server cert fingerprint back here)
+      const fingerprintPath = join(cfg.jobsDir, `${job.id}.fingerprint`);
       if (workerRole) {
         setStep(job, "incus", {
           status: "running",
           startedAt: new Date().toISOString(),
         });
         saveJob(cfg.jobsDir, job);
-        const incus = await runPlaybook(cfg, "playbooks/incus.yml", limit);
+        const incus = await runPlaybook(cfg, "playbooks/incus.yml", limit, [
+          "-e",
+          JSON.stringify({ incus_fingerprint_export_path: fingerprintPath }),
+        ]);
         if (incus.code !== 0) {
           throw new Error(`incus failed: ${incus.stderr || incus.stdout}`);
         }
@@ -244,10 +249,17 @@ export async function runJob(
       });
       saveJob(cfg.jobsDir, job);
       const fleetNow = loadFleet(cfg.fleetPath);
+      const fingerprint = readFingerprintFile(fingerprintPath);
+      if (workerRole && !fingerprint) {
+        console.warn(
+          `[provisioner] no Incus fingerprint for ${limit}; the dashboard will not verify its server certificate`,
+        );
+      }
       const workers = mergeWorkersJson({
         workersPath: cfg.workersJsonPath,
         fleet: fleetNow,
         endpointHost: cfg.endpointHost,
+        fingerprints: fingerprint ? { [limit]: fingerprint } : undefined,
       });
       atomicWriteWorkersJson(cfg.workersJsonPath, workers);
       setStep(job, "dashboard_merge", {
