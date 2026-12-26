@@ -113,7 +113,7 @@ Wildcard DNS `*` → hub is a prerequisite ([PANGOLIN/OVERVIEW.md](../PANGOLIN/O
 | Port | `80` by default (`guest_http_port` / `EXEBOX_GUEST_HTTP_PORT`) |
 | SSO | **disabled** (public, like `agent.<base>`) |
 
-Reserved aliases (cannot be sandbox names): `app`, `agent`, `api`, `pangolin`, `www`. Delete on `exebox down` / Agent DELETE / dashboard purge. The guest must listen on the target port; Exebox does not start an HTTP server inside the sandbox.
+Reserved aliases (cannot be sandbox names): `app`, `agent`, `api`, `ci`, `pangolin`, `www`. Delete on `exebox down` / Agent DELETE / dashboard purge. The guest must listen on the target port; Exebox does not start an HTTP server inside the sandbox.
 
 TLS: prefer a `*.exebox.dev` wildcard via DNS-01 (see [PANGOLIN/OVERVIEW.md](../PANGOLIN/OVERVIEW.md#wildcard-tls-guest-https)); otherwise Traefik issues a fresh HTTP-01 cert per sandbox name (slow / browser warnings until ACME completes).
 

@@ -26,7 +26,7 @@ pub fn validate_name(name: &str) -> Result<()> {
     if is_reserved_guest_subdomain(name) {
         bail!(
             "invalid sandbox name '{name}' — reserved for hub services \
-             (app/agent/api/pangolin/www)"
+             (app/agent/api/ci/pangolin/www)"
         );
     }
     if !re.is_match(name) {
@@ -63,6 +63,7 @@ mod tests {
         assert!(validate_name("app").is_err());
         assert!(validate_name("agent").is_err());
         assert!(validate_name("api").is_err());
+        assert!(validate_name("ci").is_err());
         assert!(validate_name("pangolin").is_err());
     }
 }

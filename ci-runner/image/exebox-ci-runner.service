@@ -1,0 +1,13 @@
+# Runs inside the CI sandbox. exebox-ci writes the JIT config, then starts this unit.
+[Unit]
+Description=GitHub Actions runner (one job)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=runner
+WorkingDirectory=/opt/actions-runner
+ExecStart=/usr/local/bin/exebox-ci-run
+# Power off after the job, a failure or the time limit. exebox-ci then deletes it.
+RuntimeMaxSec=30min
+ExecStopPost=+/usr/bin/systemctl --no-block poweroff

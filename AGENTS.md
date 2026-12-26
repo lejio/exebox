@@ -57,6 +57,13 @@ scripts/git-hooks/ # forbid-secrets, web-check
     OVERVIEW.md    # exebox Rust CLI — up/ssh/down (VM or container)
   LOCAL/
     OVERVIEW.md    # Docker simulation — mock Incus + optional Pangolin hub
+  CI/
+    OVERVIEW.md    # GitHub Actions runners, one sandbox per job (prototype)
+    PLAN.md        # machines, architecture, placement
+    SECURITY.md    # threats, controls, known limits
+    SETUP.md       # GitHub, worker and hub steps, test job first
+    TELEMETRY.md   # read-only JSON for the agents dashboard
+    CONTROL.md     # machine switches for the agents dashboard
 ```
 
 ## Hard constraints

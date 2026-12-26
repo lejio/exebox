@@ -40,6 +40,10 @@ infra/ansible/playbooks/.exebox-provisioner-src.tgz
 **/node_modules/
 web/.next/
 provisioner/dist/
+ci-runner/dist/
+
+# Private machine notes; this repository is public
+*.local.md
 
 # OS / editor
 .DS_Store

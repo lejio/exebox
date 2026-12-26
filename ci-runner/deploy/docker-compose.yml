@@ -1,0 +1,24 @@
+# Hub service. Joins the pangolin network and publishes no ports.
+name: exebox-ci
+services:
+  exebox-ci:
+    build: ..
+    container_name: exebox-ci
+    restart: unless-stopped
+    env_file: /etc/exebox/ci/ci.env
+    volumes:
+      - /etc/exebox/ci:/etc/exebox/ci:ro
+      - history:/var/lib/exebox-ci
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 192m
+    pids_limit: 64
+    networks: [pangolin]
+
+volumes:
+  history:
+
+networks:
+  pangolin:
+    external: true

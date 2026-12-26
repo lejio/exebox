@@ -7,6 +7,7 @@ export const RESERVED_GUEST_SUBDOMAINS = [
   "app",
   "agent",
   "api",
+  "ci",
   "pangolin",
   "www",
 ] as const;

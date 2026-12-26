@@ -19,6 +19,10 @@ Browser → :3000 → exebox-web → https://mock-incus-*:8443 (mTLS)
                 ↘ (optional hub) Traefik :443 Host(app.exebox.local)
 ```
 
+The mock also accepts create, start, exec, file push and delete for instances made over the API, with projects and an
+instance limit (`MOCK_PROJECT_LIMITS`, `MOCK_BOOT_MS`; `MOCK_DEBUG=1` adds `/__mock/*` test routes). [CI](../CI/OVERVIEW.md)
+tests use this; the seeded instances behave as before.
+
 BFF contract: dashboard GETs plus instance stop/delete for environment purge — see [INCUS/OVERVIEW.md](../INCUS/OVERVIEW.md)
 and [`web/src/lib/incus/client.ts`](../../web/src/lib/incus/client.ts) / [`purge.ts`](../../web/src/lib/incus/purge.ts).
 

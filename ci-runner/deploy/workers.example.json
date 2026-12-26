@@ -1,0 +1,26 @@
+[
+  {
+    "name": "exebox-oci-a",
+    "endpoint": "https://gerbil:9444",
+    "fingerprint": "<64 hex characters printed by worker-setup.sh on that worker>",
+    "arch": "arm64",
+    "isolation": "container",
+    "slots": 1
+  },
+  {
+    "name": "exebox-oci-b",
+    "endpoint": "https://gerbil:9445",
+    "fingerprint": "<64 hex characters printed by worker-setup.sh on that worker>",
+    "arch": "arm64",
+    "isolation": "container",
+    "slots": 1
+  },
+  {
+    "name": "exebox-contabo",
+    "endpoint": "https://gerbil:9443",
+    "fingerprint": "<64 hex characters printed by worker-setup.sh on that worker>",
+    "arch": "x64",
+    "isolation": "virtual-machine",
+    "slots": 1
+  }
+]

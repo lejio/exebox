@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * Minimal Incus HTTPS API mock for the Exebox dashboard BFF.
- * Implements dashboard GETs plus stop/delete for environment purge (mTLS).
+ * Implements dashboard GETs plus stop/delete for environment purge (mTLS),
+ * and create/start/files/exec for VMs made at runtime (see ci-runner/).
  */
 import fs from "node:fs";
 import https from "node:https";
@@ -65,6 +66,178 @@ const STARTED_AT = Object.fromEntries(
   ]),
 );
 const SEED_INDEX = Object.fromEntries(SEED_NAMES.map((name, i) => [name, i]));
+
+/**
+ * Instances created over the API, keyed `<project>/<name>`. Unlike the seeds
+ * they have real state: created Stopped, and no guest agent until booted.
+ */
+const CREATED = new Map();
+const BOOT_DELAY_MS = Number(process.env.MOCK_BOOT_MS || 500);
+/** Projects besides `default`, with their `limits.instances`. */
+const PROJECT_LIMITS = JSON.parse(
+  process.env.MOCK_PROJECT_LIMITS || '{"exebox-ci":2}',
+);
+/** Adds GET /__mock/instances and POST /__mock/poweroff/<name> for tests. */
+const DEBUG = process.env.MOCK_DEBUG === "1";
+
+function createdIn(project) {
+  return [...CREATED.values()].filter((i) => i.project === project);
+}
+
+function agentUp(inst) {
+  if (inst.status !== "Running") return false;
+  // A container takes commands at once; a VM only when its agent is up.
+  return inst.type === "container" || booted(inst);
+}
+
+function booted(inst) {
+  return Date.now() - inst.startedAt >= BOOT_DELAY_MS;
+}
+
+function createdView(inst) {
+  return {
+    name: inst.name,
+    type: inst.type,
+    status: inst.status,
+    status_code: inst.status === "Running" ? 103 : 102,
+    architecture: ARCH,
+    profiles: inst.profiles,
+    config: inst.config,
+    expanded_config: inst.config,
+    expanded_devices: {},
+  };
+}
+
+function finishedOperation(id, extra = {}) {
+  return asyncEnvelope({ id, status: "Success", status_code: 200, ...extra });
+}
+
+/** Create, and every call on a created instance. True when handled. */
+async function handleCreated(req, res, method, url, path) {
+  const project = url.searchParams.get("project") || "default";
+  if (project !== "default" && !(project in PROJECT_LIMITS)) {
+    sendJson(res, 404, errorEnvelope("Project not found", 404));
+    return true;
+  }
+
+  if (DEBUG && path === "/__mock/instances") {
+    sendJson(res, 200, envelope([...CREATED.values()]));
+    return true;
+  }
+  const poweroff = path.match(/^\/__mock\/poweroff\/([^/]+)$/);
+  if (DEBUG && method === "POST" && poweroff) {
+    const inst = CREATED.get(`${project}/${poweroff[1]}`);
+    if (inst) inst.status = "Stopped";
+    sendJson(res, inst ? 200 : 404, envelope(null));
+    return true;
+  }
+
+  if (method === "POST" && path === "/1.0/instances") {
+    const body = JSON.parse(await readBody(req));
+    const limit = PROJECT_LIMITS[project];
+    if (limit !== undefined && createdIn(project).length >= limit) {
+      sendJson(
+        res,
+        403,
+        errorEnvelope("Reached maximum number of instances in project", 403),
+      );
+      return true;
+    }
+    const key = `${project}/${body.name}`;
+    if (CREATED.has(key)) {
+      sendJson(res, 409, errorEnvelope("Instance already exists", 409));
+      return true;
+    }
+    CREATED.set(key, {
+      project,
+      name: body.name,
+      type: body.type || "container",
+      status: "Stopped",
+      startedAt: 0,
+      profiles: body.profiles || ["default"],
+      config: { ...body.config },
+      source: body.source,
+      files: {},
+      execs: [],
+    });
+    sendJson(res, 202, finishedOperation(`op-create-${body.name}`));
+    return true;
+  }
+
+  // Only `default` has seeds; other projects list created instances alone.
+  if (method === "GET" && path === "/1.0/instances" && project !== "default") {
+    sendJson(res, 200, envelope(createdIn(project).map(createdView)));
+    return true;
+  }
+
+  const match = path.match(/^\/1\.0\/instances\/([^/]+)(?:\/(state|files|exec))?$/);
+  if (!match) return false;
+  const name = decodeURIComponent(match[1]);
+  const inst = CREATED.get(`${project}/${name}`);
+  if (!inst) {
+    if (project === "default") return false;
+    sendJson(res, 404, errorEnvelope("Instance not found", 404));
+    return true;
+  }
+  const action = match[2];
+
+  if (!action && method === "GET") {
+    sendJson(res, 200, envelope(createdView(inst)));
+  } else if (!action && method === "PATCH") {
+    const body = JSON.parse(await readBody(req));
+    Object.assign(inst.config, body.config);
+    sendJson(res, 200, envelope(null));
+  } else if (!action && method === "DELETE") {
+    if (inst.status === "Running") {
+      sendJson(res, 400, errorEnvelope("Instance is running", 400));
+      return true;
+    }
+    CREATED.delete(`${project}/${name}`);
+    sendJson(res, 202, finishedOperation(`op-delete-${name}`));
+  } else if (action === "state" && method === "GET") {
+    sendJson(
+      res,
+      200,
+      envelope({
+        status: inst.status,
+        processes: agentUp(inst) ? 20 : -1,
+        // As if the guest kept half a core busy.
+        cpu: { usage: inst.startedAt ? (Date.now() - inst.startedAt) * 5e5 : 0 },
+        memory: { usage: 300 * 1024 ** 2 },
+      }),
+    );
+  } else if (action === "state" && method === "PUT") {
+    const body = JSON.parse(await readBody(req));
+    if (body.action === "start") {
+      inst.status = "Running";
+      inst.startedAt = Date.now();
+    } else if (inst.status === "Stopped") {
+      sendJson(res, 400, errorEnvelope("The instance is already stopped", 400));
+      return true;
+    } else {
+      inst.status = "Stopped";
+    }
+    sendJson(res, 202, finishedOperation(`op-${body.action}-${name}`));
+  } else if (!agentUp(inst)) {
+    sendJson(res, 400, errorEnvelope("VM agent isn't currently running", 400));
+  } else if (action === "files" && method === "POST") {
+    inst.files[url.searchParams.get("path")] = {
+      content: await readBody(req),
+      mode: req.headers["x-incus-mode"],
+      uid: req.headers["x-incus-uid"],
+    };
+    sendJson(res, 200, envelope(null));
+  } else if (action === "exec" && method === "POST") {
+    const body = JSON.parse(await readBody(req));
+    // systemctl fails until systemd is up.
+    if (booted(inst)) inst.execs.push(body.command);
+    const code = booted(inst) ? 0 : 1;
+    sendJson(res, 202, finishedOperation(`op-exec-${name}`, { metadata: { return: code } }));
+  } else {
+    sendJson(res, 404, errorEnvelope(`Not found: ${path}`, 404));
+  }
+  return true;
+}
 
 function envelope(metadata, status = "Success", statusCode = 200) {
   return {
@@ -202,6 +375,7 @@ function resources() {
     cpu: {
       total: CPU_TOTAL,
     },
+    load: { average1min: 0.5, average5min: 0.4, average10min: 0.3, processes: 150 },
     storage: {
       disks: [{ id: "nvme0n1", size: String(DISK_TOTAL), type: "nvme" }],
     },
@@ -270,6 +444,8 @@ async function handle(req, res) {
     return;
   }
 
+  if (await handleCreated(req, res, method, url, path)) return;
+
   if (method === "GET" && path === "/1.0/resources") {
     sendJson(res, 200, envelope(resources()));
     return;
@@ -304,7 +480,10 @@ async function handle(req, res) {
 
   if (method === "GET" && path === "/1.0/instances") {
     const recursion = url.searchParams.get("recursion");
-    const instances = listInstances().map(({ _index, ...rest }) => rest);
+    const instances = [
+      ...listInstances().map(({ _index, ...rest }) => rest),
+      ...createdIn("default").map(createdView),
+    ];
     if (recursion === "1") {
       sendJson(res, 200, envelope(instances));
     } else {

@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+set -euo pipefail
+config="$(cat /home/runner/.jitconfig)"
+rm -f /home/runner/.jitconfig
+exec ./run.sh --jitconfig "$config"

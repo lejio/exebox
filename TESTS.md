@@ -13,6 +13,7 @@ Offline test catalog. Keep this file current whenever you add, change, or remove
 ./tests/run.sh provisioner  # fleet / registry / workers-merge (node)
 ./tests/run.sh cli          # Rust exebox CLI (cargo test)
 ./tests/run.sh local        # local Docker simulation layout + mock Incus
+./tests/run.sh ci           # GitHub Actions runner service against mock Incus
 ```
 
 ## Prerequisites
@@ -26,6 +27,8 @@ Offline test catalog. Keep this file current whenever you add, change, or remove
 | `provisioner` | `node` ≥ 22; builds `provisioner/dist` if needed |
 | `cli` | `cargo` / `rustc` (skips cargo test if missing; layout asserts still run) |
 | `local` | `bash` + `openssl`; `node` for mock Incus HTTP shape (skips if missing) |
+
+| `ci` | `node` ≥ 22 + `openssl` (skips what is missing); first run does `npm ci` in `ci-runner/` |
 
 No live OCI / Contabo / Ionos / GCP / AWS / Azure calls. Terraform cloud create modules default **off**; the validate fixture keeps all `enable_*` false. Integration against real hosts remains manual via `./infra/scripts/bootstrap.sh` or `./infra/scripts/deploy.sh`. Local Docker bring-up is manual via `./local/up.sh`.
 
@@ -66,6 +69,11 @@ tests/
     test_local.sh
     test_mock_incus_shape.mjs
     gen_temp_certs.mjs
+  ci/
+    test_ci.sh
+    test_ci_unit.mjs
+    test_ci_e2e.mjs
+    fake_github.mjs
 ```
 
 ## Catalog
@@ -186,6 +194,19 @@ Protects [`local/`](local/) Docker simulation (mock Incus + optional Pangolin hu
 | `test_mock_incus_routes` | Mock implements dashboard GETs + instance DELETE + mTLS flags |
 | `test_gen_certs` | `gen-certs.sh --force` writes CA/client/server PEMs; idempotent without `--force` |
 | `test_mock_incus_http_shape` | Live mock process returns Incus envelopes for resources/pools/instances/state; stop+delete removes an instance; rejects missing client cert |
+
+### `ci` — `tests/ci/test_ci.sh`
+
+Protects [`ci-runner/`](ci-runner/). GitHub is a local stand-in and Incus is `local/mock-incus`, run as a process. Real
+sandboxes, network rules and GitHub are **not** covered; check those by hand (`ci-runner/deploy/verify-isolation.sh`).
+
+| Test | What it asserts |
+|------|-----------------|
+| `test_scripts_parse` | Worker and image scripts parse with `bash -n` |
+| `test_worker_setup` | With stubbed commands, for VMs and containers: ACL drops hub, workers, private and metadata addresses; restricted project and limits; unprivileged isolated containers on a fixed-size pool; restricted certificate; `incusbr0` untouched; public address behind NAT; half CPU weight; bad arguments, missing AppArmor or btrfs, or too little disk create nothing; `worker-remove.sh` removes only what was made |
+| `test_guest_contract` | JIT path, uid and unit agree between the service and the image; ARM build; time limit and power-off |
+| `test_ci_unit.mjs` | Signature, label, policy and workers-file checks; one sandbox per job; cap per worker; placement by free slots and architecture; a worker down or failing; fork jobs denied and runners withdrawn; idle, age and orphan clean-up; GitHub outage; restart; telemetry values and history; machine switches, preferred worker, disabling during a create, broken or unwritable switch file |
+| `test_ci_e2e.mjs` | Built service over real HTTP/mTLS with one worker always down: full job lifecycle, cap, bad and replayed webhooks, restart, wrong fingerprint, connect timeout, arm64 container job on a second worker, telemetry auth and content, control API auth, errors and restart, least-privilege token request |
 
 ## Convention (agents and humans)
 

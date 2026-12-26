@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Exebox offline test runner.
-# Usage: ./tests/run.sh [scripts|ansible|terraform|web|provisioner|cli|local|all]
+# Usage: ./tests/run.sh [scripts|ansible|terraform|web|provisioner|cli|local|ci|all]
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -44,6 +44,9 @@ case "$SUITE" in
   local)
     run_suite "local" "$ROOT/tests/local/test_local.sh"
     ;;
+  ci)
+    run_suite "ci" "$ROOT/tests/ci/test_ci.sh"
+    ;;
   all)
     run_suite "scripts/bootstrap" "$ROOT/tests/scripts/bootstrap/test_bootstrap.sh"
     run_suite "scripts/deploy" "$ROOT/tests/scripts/deploy/test_deploy.sh"
@@ -53,10 +56,11 @@ case "$SUITE" in
     run_suite "provisioner" "$ROOT/tests/provisioner/test_provisioner.sh"
     run_suite "cli" "$ROOT/tests/cli/test_cli.sh"
     run_suite "local" "$ROOT/tests/local/test_local.sh"
+    run_suite "ci" "$ROOT/tests/ci/test_ci.sh"
     ;;
   -h | --help)
     cat <<'EOF'
-Usage: ./tests/run.sh [scripts|ansible|terraform|web|provisioner|cli|local|all]
+Usage: ./tests/run.sh [scripts|ansible|terraform|web|provisioner|cli|local|ci|all]
 
   scripts       bootstrap.sh + deploy.sh unit tests (PATH stubs)
   ansible       playbook syntax-check
@@ -65,12 +69,13 @@ Usage: ./tests/run.sh [scripts|ansible|terraform|web|provisioner|cli|local|all]
   provisioner   fleet / workers-merge / provider registry (node)
   cli           Rust exebox CLI unit tests (cargo)
   local         local Docker simulation layout + mock Incus shape
+  ci            GitHub Actions runner service against mock Incus (node)
   all           run every suite (default)
 EOF
     exit 0
     ;;
   *)
-    echo "error: unknown suite '$SUITE' (use scripts|ansible|terraform|web|provisioner|cli|local|all)" >&2
+    echo "error: unknown suite '$SUITE' (use scripts|ansible|terraform|web|provisioner|cli|local|ci|all)" >&2
     exit 1
     ;;
 esac

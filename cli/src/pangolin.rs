@@ -13,7 +13,7 @@ use std::time::Duration;
 use crate::config::PangolinConfig;
 
 pub const RESERVED_GUEST_SUBDOMAINS: &[&str] =
-    &["app", "agent", "api", "pangolin", "www"];
+    &["app", "agent", "api", "ci", "pangolin", "www"];
 
 /// Guest HTTPS visibility (Badger / Pangolin SSO wall).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

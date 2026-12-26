@@ -5,6 +5,7 @@ const RESERVED_GUEST_SUBDOMAINS = [
   "app",
   "agent",
   "api",
+  "ci",
   "pangolin",
   "www",
 ] as const;
@@ -44,7 +45,7 @@ export function validateAlias(name: string): string | null {
     return `name must not start with reserved prefix (warm-/ebx-/ebxtmp-)`;
   }
   if (isReservedGuestSubdomain(trimmed)) {
-    return `name '${trimmed}' is reserved for hub services (app/agent/api/pangolin/www)`;
+    return `name '${trimmed}' is reserved for hub services (app/agent/api/ci/pangolin/www)`;
   }
   if (!ALIAS_RE.test(trimmed)) {
     return "name must be lowercase alphanumeric/hyphen, start with a letter, max 63 chars";
