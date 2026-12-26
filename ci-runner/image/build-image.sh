@@ -4,6 +4,8 @@
 # monthly: GitHub stops giving jobs to runners more than 63 days behind a newer
 # release.
 set -euo pipefail
+# Some incus commands read stdin and would wait forever on an open connection.
+exec </dev/null
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT="${EXEBOX_CI_PROJECT:-exebox-ci}"

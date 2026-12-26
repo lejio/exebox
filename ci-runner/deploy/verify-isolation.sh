@@ -3,6 +3,8 @@
 # worker, while a slot is free.
 # Usage: verify-isolation.sh <hub public ip> [<other worker ip>...]
 set -euo pipefail
+# Some incus commands read stdin and would wait forever on an open connection.
+exec </dev/null
 if [[ $# -lt 1 ]]; then
   echo "usage: verify-isolation.sh <hub public ip> [<other worker ip>...]" >&2
   exit 1

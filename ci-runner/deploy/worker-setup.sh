@@ -10,6 +10,8 @@
 # --public-ip is needed when the provider gives the machine only a private
 # address, as Oracle Cloud does. Undo everything with worker-remove.sh.
 set -euo pipefail
+# Some incus commands read stdin and would wait forever on an open connection.
+exec </dev/null
 
 PROJECT=exebox-ci
 BRIDGE=incusci0
