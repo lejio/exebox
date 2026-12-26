@@ -20,7 +20,7 @@ is done about that and what risk remains.
 | Architecture | aarch64 | x86_64 |
 | Sandbox | Container (no KVM) | VM |
 | Jobs at once | 1 | 1 |
-| Per job | 2 CPUs at half weight, 4 GiB, 15 GiB disk | 2 CPUs, 4 GiB, 20 GiB disk |
+| Per job | 2 CPUs at half weight, 8 GiB, 15 GiB disk | 2 CPUs, 4 GiB, 20 GiB disk |
 
 Sizes, versions, update state and what else each machine hosts belong in `MACHINES.local.md` in this folder. Git ignores
 that file, because this repository is public.

@@ -92,7 +92,7 @@ until A4. GitHub shows the first webhook delivery as failed, because nothing ans
    The public addresses are in Pangolin's site list:
 
    ```bash
-   sudo ci-runner/deploy/worker-setup.sh --isolation container --slots 1 --disk-gib 15 --public-ip <exebox-oci-a IP> --hub-ip <hub IP> --block <exebox-oci-b IP> --block <exebox-contabo IP> --cert exebox-ci.crt
+   sudo ci-runner/deploy/worker-setup.sh --isolation container --slots 1 --memory-gib 8 --disk-gib 15 --public-ip <exebox-oci-a IP> --hub-ip <hub IP> --block <exebox-oci-b IP> --block <exebox-contabo IP> --cert exebox-ci.crt
    ```
 
    `--public-ip` matters: an Oracle machine only knows its private address, so its public one would not be blocked. Note
@@ -169,7 +169,7 @@ minute later, and the log (`docker logs exebox-ci`) shows how long the runner to
 ## Part B. The other two workers
 
 1. Repeat A3 steps 2 to 4 on **exebox-oci-b** with the same options, and on **exebox-contabo** with
-   `--isolation virtual-machine` and without `--disk-gib`. Each time, `--public-ip` is that machine and `--block` the other two.
+   `--isolation virtual-machine` and without `--memory-gib` and `--disk-gib`. Each time, `--public-ip` is that machine and `--block` the other two.
 2. Add both to `workers.json` and restart the service with `docker restart exebox-ci`.
 3. Repeat the test job with `runs-on: [exebox, x64]`, then with `runs-on: exebox`.
 4. Restart one worker's Incus during a quiet moment and check that jobs go to the others.
