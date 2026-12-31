@@ -1,6 +1,6 @@
 # CI — overview
 
-On-demand GitHub Actions runners: one queued job, one fresh Incus container or VM, then deletion. Three workers. **Prototype, not deployed.**
+On-demand GitHub Actions runners: one queued job, one fresh Incus container or VM, then deletion. Any number of workers. **Prototype.**
 
 | Doc | Content |
 |---|---|
@@ -24,6 +24,7 @@ On-demand GitHub Actions runners: one queued job, one fresh Incus container or V
 | Settings (`EXEBOX_CI_*`) | `ci-runner/src/config.ts`, `ci-runner/deploy/ci.env.example`, `workers.example.json` |
 | Sandbox image (x64 and arm64) | `ci-runner/image/` |
 | Worker project, network, limits, and undo | `ci-runner/deploy/worker-setup.sh`, `worker-remove.sh` |
+| Add a machine with one command | `ci-runner/deploy/add-worker.sh`, with `prepare-worker.sh` (on the worker), `pangolin-tunnel.py` (here), `hub-register.py` (on the hub) |
 | Hub container | `ci-runner/Dockerfile`, `ci-runner/deploy/docker-compose.yml` |
 
 ## Things to know

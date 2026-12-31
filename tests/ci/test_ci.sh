@@ -212,11 +212,22 @@ test_guest_contract() {
   assert_contains "$unit" "poweroff" "guest powers off after the job"
 }
 
+test_add_worker() {
+  if ! command -v python3 >/dev/null 2>&1; then
+    echo "SKIP test_add_worker (no python3)"
+    return 0
+  fi
+  local rc=0
+  python3 "$ROOT/tests/ci/test_add_worker.py" || rc=$?
+  assert_exit 0 "$rc" "add-worker.sh and its helpers"
+}
+
 main() {
   echo "suite: ci"
   run_test test_scripts_parse
   run_test test_worker_setup
   run_test test_guest_contract
+  run_test test_add_worker
   run_test test_service
   assert_summary "ci"
 }

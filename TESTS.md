@@ -73,6 +73,7 @@ tests/
     test_ci.sh
     test_ci_unit.mjs
     test_ci_e2e.mjs
+    test_add_worker.py
     fake_github.mjs
 ```
 
@@ -205,6 +206,7 @@ sandboxes, network rules and GitHub are **not** covered; check those by hand (`c
 | `test_scripts_parse` | Worker and image scripts parse with `bash -n` |
 | `test_worker_setup` | With stubbed commands, for VMs and containers: ACL drops hub, workers, private and metadata addresses; restricted project and limits; unprivileged isolated containers on a fixed-size pool; restricted certificate; `incusbr0` untouched; public address behind NAT; half CPU weight; bad arguments, missing AppArmor or btrfs, or too little disk create nothing; `worker-remove.sh` removes only what was made |
 | `test_guest_contract` | JIT path, uid and unit agree between the service and the image; ARM build; time limit and power-off |
+| `test_add_worker.py` | With a stand-in for SSH, Pangolin and the hub's tools: a new machine gets its site, port, project, image and hub entry; the tunnel secret is never printed; running again creates nothing twice; a failed isolation check or a tunnel that is offline never reaches the hub; a site whose secret is lost is removed; bad arguments change nothing; a failed restart brings back the old worker list |
 | `test_ci_unit.mjs` | Signature, label, policy and workers-file checks; one sandbox per job; cap per worker; placement by free slots and architecture; a worker down or failing; fork jobs denied and runners withdrawn; idle, age and orphan clean-up; GitHub outage; restart; telemetry values and history; machine switches, preferred worker, disabling during a create, broken or unwritable switch file |
 | `test_ci_e2e.mjs` | Built service over real HTTP/mTLS with one worker always down: full job lifecycle, cap, bad and replayed webhooks, restart, wrong fingerprint, connect timeout, arm64 container job on a second worker, telemetry auth and content, control API auth, errors and restart, least-privilege token request |
 

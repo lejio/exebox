@@ -174,6 +174,31 @@ minute later, and the log (`docker logs exebox-ci`) shows how long the runner to
 3. Repeat the test job with `runs-on: [exebox, x64]`, then with `runs-on: exebox`.
 4. Restart one worker's Incus during a quiet moment and check that jobs go to the others.
 
+## Add another machine
+
+Once the hub service runs, one command adds any Ubuntu machine. Run it on your own machine, which needs SSH keys for the
+hub and the new machine, `sudo` without a password on both, and the exebox CLI's config (for Pangolin):
+
+```bash
+ci-runner/deploy/add-worker.sh exebox-beelink me@192.168.1.50 --slots 1 --cpus 8 --memory-gib 16
+```
+
+It installs Incus, the firewall and the tunnel client, connects the tunnel, creates the isolated project, builds the image,
+checks the isolation, and only then adds the machine to `workers.json` and restarts the service. Running jobs go on.
+
+- `--cpus`, `--memory-gib` and `--disk-gib` are **per job**. `--slots` is the number of jobs at once.
+- `--prefer` makes jobs try this machine first.
+- With KVM, jobs run in VMs, else in containers. `--isolation` overrides that; read [SECURITY.md](SECURITY.md) first.
+- The machine connects out to the hub, so a home router needs no open port.
+- List the public addresses of the other workers in `~/.config/exebox/ci-blocked-ips`, one per line. Jobs cannot reach them.
+- If the firewall is off and the machine offers other services, it stops and names their ports. Allow the ones you need,
+  then add `--enable-firewall`.
+- It is safe to run again, for example after a failure or with other limits. A job running there can make the isolation
+  check fail, because it needs a free slot. `--rebuild-image` makes a new image.
+
+To take a machine out: remove it from `workers.json`, restart the service, run `worker-remove.sh --yes` on it, and delete its
+site and its `incus-<name>` resource in Pangolin.
+
 ## Part C. Switch Carbonide's CI
 
 Only after part B works. This makes the choice between GitHub and exebox a variable that you change on GitHub. In
