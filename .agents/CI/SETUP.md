@@ -187,6 +187,8 @@ It installs Incus, the firewall and the tunnel client, connects the tunnel, crea
 checks the isolation, and only then adds the machine to `workers.json` and restarts the service. Running jobs go on.
 
 - `--cpus`, `--memory-gib` and `--disk-gib` are **per job**. `--slots` is the number of jobs at once.
+  Keep slots times CPUs at or below the machine's threads. With 3 jobs of 10 CPUs on 16 threads, a test with a time limit failed;
+  with 3 of 5 all passed.
 - `--prefer` makes jobs try this machine first.
 - With KVM, jobs run in VMs, else in containers. `--isolation` overrides that; read [SECURITY.md](SECURITY.md) first.
 - The machine connects out to the hub, so a home router needs no open port.

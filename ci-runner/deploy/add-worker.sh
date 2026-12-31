@@ -61,8 +61,10 @@ while [[ $# -gt 0 ]]; do
 done
 [[ "$NAME" =~ ^[a-z0-9][a-z0-9-]*$ ]] || die "the name may only have a-z, 0-9 and -"
 
-on_worker() { ssh -o BatchMode=yes -o ConnectTimeout=15 "$TARGET" "$@"; }
-on_hub() { ssh -o BatchMode=yes -o ConnectTimeout=15 "$HUB" "$@"; }
+# Some steps are silent for minutes, and a router or firewall may drop a quiet connection.
+SSH=(ssh -o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=20)
+on_worker() { "${SSH[@]}" "$TARGET" "$@"; }
+on_hub() { "${SSH[@]}" "$HUB" "$@"; }
 tunnel() { python3 -I "$HERE/pangolin-tunnel.py" "$@"; }
 
 step "Checking both machines"
